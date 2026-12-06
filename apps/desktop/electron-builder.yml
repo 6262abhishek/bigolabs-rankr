@@ -2,6 +2,7 @@ appId: com.bigolabs.rankr.desktop
 productName: BIGOLABS RANKR
 electronVersion: "35.7.5"
 npmRebuild: false
+artifactName: "bigolabs-rankr-${version}-${os}-${arch}.${ext}"
 directories:
   output: ../release
 files:
