@@ -10,16 +10,39 @@ export default async function StudentDashboardPage() {
 
   if (!user) redirect('/auth/login');
 
-  const [{ data: profile }, { data: exams }, { data: sessions }, { data: results }, { data: certificates }, { data: notifications }, { data: releases }] =
-    await Promise.all([
-      supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
-      supabase.from('exams').select('*').order('starts_at', { ascending: true }),
-      supabase.from('exam_sessions').select('*').eq('user_id', user.id),
-      supabase.from('results').select('*, exams(title)').eq('user_id', user.id).eq('status', 'published'),
-      supabase.from('certificates').select('*, exams(title)').eq('user_id', user.id),
-      supabase.from('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
-      supabase.from('application_releases').select('*').eq('is_latest', true),
-    ]);
+  const [
+    { data: profile },
+    { data: orgMemberships },
+    { data: batchMemberships },
+    { data: devices },
+    { count: submissionCount },
+    { data: exams },
+    { data: sessions },
+    { data: results },
+    { data: certificates },
+    { data: notifications },
+    { data: releases },
+  ] = await Promise.all([
+    supabase.from('profiles').select('full_name, phone, avatar_path').eq('id', user.id).maybeSingle(),
+    supabase.from('organization_members').select('organizations(name, org_type)').eq('user_id', user.id).eq('status', 'active'),
+    supabase.from('batch_members').select('member_role, batches(name, code)').eq('user_id', user.id),
+    supabase.from('device_registrations').select('id, os_platform, os_version, app_version, last_verified_at').eq('user_id', user.id),
+    supabase.from('code_submissions').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
+    supabase.from('exams').select('*').order('starts_at', { ascending: true }),
+    supabase.from('exam_sessions').select('*').eq('user_id', user.id),
+    supabase.from('results').select('*, exams(title)').eq('user_id', user.id).eq('status', 'published'),
+    supabase.from('certificates').select('*, exams(title)').eq('user_id', user.id),
+    supabase.from('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
+    supabase.from('application_releases').select('*').eq('is_latest', true),
+  ]);
+
+  let avatarUrl: string | null = null;
+  if (profile?.avatar_path) {
+    const { data: signedAvatar } = await supabase.storage
+      .from('profile-images')
+      .createSignedUrl(profile.avatar_path, 3600);
+    avatarUrl = signedAvatar?.signedUrl ?? null;
+  }
 
   const releaseDownloads = await Promise.all(
     [
@@ -39,10 +62,38 @@ export default async function StudentDashboardPage() {
     }),
   );
 
+  const organizations = (orgMemberships ?? [])
+    .map((m) => m.organizations as unknown as { name: string; org_type: string } | null)
+    .filter(Boolean)
+    .map((o) => ({ name: o!.name, orgType: o!.org_type }));
+
+  const batches = (batchMemberships ?? [])
+    .map((bm) => ({
+      role: bm.member_role,
+      batch: bm.batches as unknown as { name: string; code: string } | null,
+    }))
+    .filter((b) => b.batch)
+    .map((b) => ({ name: b.batch!.name, code: b.batch!.code, role: b.role }));
+
+  const mappedDevices = (devices ?? []).map((d) => ({
+    id: d.id,
+    osPlatform: d.os_platform,
+    osVersion: d.os_version,
+    appVersion: d.app_version,
+    lastVerifiedAt: d.last_verified_at,
+  }));
+
   return (
     <StudentDashboardClient
+      userId={user.id}
       userEmail={user.email ?? ''}
       fullName={profile?.full_name ?? ''}
+      phone={profile?.phone ?? ''}
+      avatarUrl={avatarUrl}
+      organizations={organizations}
+      batches={batches}
+      devices={mappedDevices}
+      submissionCount={submissionCount ?? 0}
       exams={exams ?? []}
       sessions={sessions ?? []}
       results={(results ?? []) as never}

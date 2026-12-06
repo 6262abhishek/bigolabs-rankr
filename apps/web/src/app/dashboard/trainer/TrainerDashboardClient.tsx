@@ -13,9 +13,11 @@ import {
   Layers,
   PlusCircle,
   Send,
+  User,
 } from 'lucide-react';
 import type { Database } from '@bigolabs/shared';
 import { DashboardShell, type NavItem } from '@/components/DashboardShell';
+import { ProfileSettingsCard } from '@/components/ProfileSettingsCard';
 import { StatCard } from '@/components/StatCard';
 import { apiRequest } from '@/lib/api';
 import { createClient } from '@/lib/supabase/client';
@@ -83,10 +85,17 @@ const VALID_TABS = [
   'results',
   'publish-results',
   'analytics',
+  'profile',
 ];
 
 export function TrainerDashboardClient({
+  userId,
   userEmail,
+  fullName,
+  phone,
+  avatarUrl,
+  organizations,
+  trainerBatches,
   organizationId,
   initialQuestions,
   initialExams,
@@ -96,7 +105,13 @@ export function TrainerDashboardClient({
   initialSubmissions,
   initialResults,
 }: {
+  userId: string;
   userEmail: string;
+  fullName: string;
+  phone: string;
+  avatarUrl: string | null;
+  organizations: Array<{ name: string; orgType: string }>;
+  trainerBatches: Array<{ name: string; code: string; role: string }>;
   organizationId: string | null;
   initialQuestions: Question[];
   initialExams: Exam[];
@@ -154,6 +169,7 @@ export function TrainerDashboardClient({
     { id: 'results', label: 'Results', icon: <Award className="h-4 w-4" /> },
     { id: 'publish-results', label: 'Publish Results', icon: <Send className="h-4 w-4" /> },
     { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'profile', label: 'Profile', icon: <User className="h-4 w-4" /> },
   ];
 
   const handleCreateQuestion = async (e: React.FormEvent) => {
@@ -290,6 +306,7 @@ export function TrainerDashboardClient({
       activeSection={activeSection}
       onSelectSection={setActiveSection}
       onNotificationClick={() => setActiveSection('live-monitoring')}
+      onProfileClick={() => setActiveSection('profile')}
     >
       {statusMsg && (
         <div className={`mb-6 rounded-xl border px-4 py-3 text-sm ${statusMsg.type === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200' : 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200'}`}>
@@ -445,11 +462,50 @@ export function TrainerDashboardClient({
         <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
           <h2 className="text-base font-bold">Live Proctoring Event Timeline</h2>
           <p className="mt-1 text-xs text-slate-500">Automated flags require human review and never auto-convict candidates.</p>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4 space-y-2.5">
             {initialEvents.length === 0 ? <p className="text-sm text-slate-500">No proctoring events recorded yet.</p> : initialEvents.map((ev) => (
-              <div key={ev.id} className="flex items-center justify-between rounded-xl border border-slate-200/80 p-3 text-xs dark:border-slate-800">
-                <div><span className="font-semibold">{ev.event_type}</span><span className="ml-2 text-slate-500">Session: {ev.session_id.slice(0, 8)}</span></div>
-                <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">{ev.severity}</span>
+              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 p-3.5 text-xs dark:border-slate-800">
+                <div>
+                  <span className="font-semibold">{ev.event_type}</span>
+                  <span className="ml-2 text-slate-500">Session: {ev.session_id.slice(0, 8)} • {new Date(ev.occurred_at).toLocaleString()}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">{ev.severity}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await apiRequest('/proctoring/review', {
+                          method: 'POST',
+                          body: { sessionId: ev.session_id, eventId: ev.id, decision: 'cleared', reviewerNotes: 'Cleared by trainer' },
+                        });
+                        setStatusMsg({ type: 'success', text: `Event ${ev.id.slice(0, 8)} marked as cleared.` });
+                      } catch (err) {
+                        setStatusMsg({ type: 'error', text: err instanceof Error ? err.message : 'Review failed' });
+                      }
+                    }}
+                    className="rounded-lg border border-emerald-200 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-300"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await apiRequest('/proctoring/review', {
+                          method: 'POST',
+                          body: { sessionId: ev.session_id, eventId: ev.id, decision: 'warning_issued', reviewerNotes: 'Warning issued by trainer' },
+                        });
+                        setStatusMsg({ type: 'success', text: `Warning issued for event ${ev.id.slice(0, 8)}.` });
+                      } catch (err) {
+                        setStatusMsg({ type: 'error', text: err instanceof Error ? err.message : 'Review failed' });
+                      }
+                    }}
+                    className="rounded-lg border border-amber-200 px-2.5 py-1 font-semibold text-amber-700 hover:bg-amber-50 dark:border-amber-900 dark:text-amber-300"
+                  >
+                    Warn
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -564,6 +620,25 @@ export function TrainerDashboardClient({
             </div>
           </div>
         </div>
+      )}
+
+      {activeSection === 'profile' && (
+        <ProfileSettingsCard
+          userId={userId}
+          email={userEmail}
+          roleLabel="Trainer"
+          initialFullName={fullName}
+          initialPhone={phone}
+          initialAvatarUrl={avatarUrl}
+          organizations={organizations}
+          batches={trainerBatches}
+          stats={[
+            { label: 'Questions Authored', value: questions.length },
+            { label: 'Exams Created', value: exams.length },
+            { label: 'Published Exams', value: exams.filter((e) => e.results_published).length },
+            { label: 'Students Managed', value: initialStudents.length },
+          ]}
+        />
       )}
 
       {confirmPublishExam && (

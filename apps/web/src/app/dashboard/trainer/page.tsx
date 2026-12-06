@@ -10,18 +10,46 @@ export default async function TrainerDashboardPage() {
 
   if (!user) redirect('/auth/login');
 
-  const [{ data: memberships }, { data: batches }, { data: questions }, { data: exams }, { data: events }, { data: submissions }, { data: results }] =
-    await Promise.all([
-      supabase.from('organization_members').select('organization_id').eq('user_id', user.id),
-      supabase.from('batches').select('*').order('created_at', { ascending: false }),
-      supabase.from('questions').select('*').order('created_at', { ascending: false }),
-      supabase.from('exams').select('*').order('created_at', { ascending: false }),
-      supabase.from('proctoring_events').select('*').order('occurred_at', { ascending: false }).limit(25),
-      supabase.from('code_submissions').select('id, language, submission_type, status, created_at, questions(title), profiles(full_name, email)').order('created_at', { ascending: false }).limit(25),
-      supabase.from('results').select('id, total_score, max_score, percentage, rank, status, exams(title), profiles(full_name, email)').order('created_at', { ascending: false }).limit(50),
-    ]);
+  const [
+    { data: profile },
+    { data: memberships },
+    { data: batchMemberships },
+    { data: batches },
+    { data: questions },
+    { data: exams },
+    { data: events },
+    { data: submissions },
+    { data: results },
+  ] = await Promise.all([
+    supabase.from('profiles').select('full_name, phone, avatar_path').eq('id', user.id).maybeSingle(),
+    supabase.from('organization_members').select('organization_id, organizations(name, org_type)').eq('user_id', user.id).eq('status', 'active'),
+    supabase.from('batch_members').select('member_role, batches(name, code)').eq('user_id', user.id),
+    supabase.from('batches').select('*').order('created_at', { ascending: false }),
+    supabase.from('questions').select('*').order('created_at', { ascending: false }),
+    supabase.from('exams').select('*').order('created_at', { ascending: false }),
+    supabase.from('proctoring_events').select('*').order('occurred_at', { ascending: false }).limit(25),
+    supabase.from('code_submissions').select('id, language, submission_type, status, created_at, questions(title), profiles(full_name, email)').order('created_at', { ascending: false }).limit(25),
+    supabase.from('results').select('id, total_score, max_score, percentage, rank, status, exams(title), profiles(full_name, email)').order('created_at', { ascending: false }).limit(50),
+  ]);
+
+  let avatarUrl: string | null = null;
+  if (profile?.avatar_path) {
+    const { data: signedAvatar } = await supabase.storage
+      .from('profile-images')
+      .createSignedUrl(profile.avatar_path, 3600);
+    avatarUrl = signedAvatar?.signedUrl ?? null;
+  }
 
   const orgId = memberships?.[0]?.organization_id ?? null;
+  const organizations = (memberships ?? [])
+    .map((m) => m.organizations as unknown as { name: string; org_type: string } | null)
+    .filter(Boolean)
+    .map((o) => ({ name: o!.name, orgType: o!.org_type }));
+
+  const trainerBatches = (batchMemberships ?? [])
+    .map((bm) => ({ role: bm.member_role, batch: bm.batches as unknown as { name: string; code: string } | null }))
+    .filter((b) => b.batch)
+    .map((b) => ({ name: b.batch!.name, code: b.batch!.code, role: b.role }));
 
   const { data: studentMembers } = orgId
     ? await supabase
@@ -38,7 +66,13 @@ export default async function TrainerDashboardPage() {
 
   return (
     <TrainerDashboardClient
+      userId={user.id}
       userEmail={user.email ?? ''}
+      fullName={profile?.full_name ?? ''}
+      phone={profile?.phone ?? ''}
+      avatarUrl={avatarUrl}
+      organizations={organizations}
+      trainerBatches={trainerBatches}
       organizationId={orgId}
       initialQuestions={questions ?? []}
       initialExams={exams ?? []}
