@@ -2,7 +2,8 @@
   "name": "@bigolabs/desktop",
   "version": "0.1.0",
   "description": "BIGOLABS RANKR Secure Desktop Examination Client",
-  "author": "BIG-O Labs",
+  "homepage": "https://bigolabs-rankr.vercel.app",
+  "author": "BIG-O Labs <support@bigolabs.com>",
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {

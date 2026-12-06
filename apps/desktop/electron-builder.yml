@@ -16,6 +16,7 @@ mac:
     - dmg
   category: public.app-category.education
 linux:
+  maintainer: "BIG-O Labs <support@bigolabs.com>"
   target:
     - AppImage
     - deb

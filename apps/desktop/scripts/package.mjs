@@ -19,6 +19,7 @@ const stagePkg = {
   name: 'bigolabs-rankr-desktop',
   version: pkg.version,
   description: pkg.description,
+  homepage: pkg.homepage,
   author: pkg.author,
   main: 'dist-electron/main.js',
 };
