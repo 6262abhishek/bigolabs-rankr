@@ -21,14 +21,33 @@ export default async function StudentDashboardPage() {
 
   if (!user) redirect('/auth/login');
 
-  const [{ data: exams }, { data: sessions }, { data: results }, { data: certificates }, { data: notifications }] =
+  const [{ data: exams }, { data: sessions }, { data: results }, { data: certificates }, { data: notifications }, { data: releases }] =
     await Promise.all([
       supabase.from('exams').select('*').order('starts_at', { ascending: true }),
       supabase.from('exam_sessions').select('*').eq('user_id', user.id),
       supabase.from('results').select('*, exams(title)').eq('user_id', user.id).eq('status', 'published'),
       supabase.from('certificates').select('*, exams(title)').eq('user_id', user.id),
       supabase.from('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
+      supabase.from('application_releases').select('*').eq('is_latest', true),
     ]);
+
+  const releaseDownloads = await Promise.all(
+    [
+      { platform: 'windows', label: 'Windows (.exe)' },
+      { platform: 'macos', label: 'macOS (.dmg)' },
+      { platform: 'linux', label: 'Linux (.AppImage)' },
+    ].map(async (item) => {
+      const rel = (releases ?? []).find((r) => r.platform === item.platform);
+      if (!rel) return { ...item, url: null as string | null, version: null as string | null };
+      if (rel.storage_path.startsWith('http')) {
+        return { ...item, url: rel.storage_path, version: rel.version };
+      }
+      const { data: signed } = await supabase.storage
+        .from('application-assets')
+        .createSignedUrl(rel.storage_path, 3600);
+      return { ...item, url: signed?.signedUrl ?? null, version: rel.version };
+    }),
+  );
 
   const now = new Date();
   const sessionByExam = new Map((sessions ?? []).map((s) => [s.exam_id, s]));
@@ -189,15 +208,28 @@ export default async function StudentDashboardPage() {
           camera, microphone, and connectivity verification.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
-          {['Windows (.exe)', 'macOS (.dmg)', 'Linux (.AppImage)'].map((label) => (
-            <span
-              key={label}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
-            >
-              <Download className="h-3.5 w-3.5 text-blue-600" />
-              {label}
-            </span>
-          ))}
+          {releaseDownloads.map((item) =>
+            item.url ? (
+              <a
+                key={item.platform}
+                href={item.url}
+                download
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {item.label} {item.version ? `v${item.version}` : ''}
+              </a>
+            ) : (
+              <span
+                key={item.platform}
+                title="Installer not yet uploaded to application-assets"
+                className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg border border-slate-300 bg-white/70 px-4 py-2 text-xs font-medium text-slate-400 dark:border-slate-700 dark:bg-slate-900/70"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {item.label} (Not uploaded yet)
+              </span>
+            ),
+          )}
         </div>
       </section>
     </DashboardShell>
