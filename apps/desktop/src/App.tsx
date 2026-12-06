@@ -177,29 +177,66 @@ export function App() {
       )}
 
       {step === 'exams' && (
-        <div style={{ marginTop: 24 }}>
-          <h2 style={{ fontSize: 18 }}>Assigned Examinations</h2>
-          <div style={{ marginTop: 12, display: 'grid', gap: 12 }}>
-            {exams.map((ex) => (
-              <div key={ex.id} style={{ padding: 16, borderRadius: 10, background: '#111827', border: '1px solid #1e293b', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{ex.title}</div>
-                  <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                    {ex.duration_minutes} mins • {ex.total_marks} marks
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedExam(ex);
-                    setStep('checks');
-                  }}
-                  style={{ padding: '8px 16px', borderRadius: 8, background: '#2563eb', color: '#fff', border: 'none', fontWeight: 600 }}
-                >
-                  Select Exam
-                </button>
+        <div style={{ marginTop: 24, maxWidth: 720 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ fontSize: 18, margin: 0 }}>Assigned Examinations</h2>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  const { data } = await supabase
+                    .from('exams')
+                    .select('*')
+                    .order('starts_at', { ascending: true });
+                  setExams(data ?? []);
+                }}
+                style={{ padding: '6px 12px', borderRadius: 8, background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: 12, cursor: 'pointer' }}
+              >
+                Refresh
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await supabase.auth.signOut();
+                  setExams([]);
+                  setStep('login');
+                }}
+                style={{ padding: '6px 12px', borderRadius: 8, background: '#111827', color: '#94a3b8', border: '1px solid #334155', fontSize: 12, cursor: 'pointer' }}
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 14, display: 'grid', gap: 12 }}>
+            {exams.length === 0 ? (
+              <div style={{ padding: 20, borderRadius: 10, background: '#111827', border: '1px solid #1e293b', color: '#94a3b8', fontSize: 14, lineHeight: 1.6 }}>
+                No examinations are currently assigned to your account or batches.
+                <br />
+                Once your Trainer or Organization Admin assigns an exam, click <strong>Refresh</strong> above.
               </div>
-            ))}
+            ) : (
+              exams.map((ex) => (
+                <div key={ex.id} style={{ padding: 16, borderRadius: 10, background: '#111827', border: '1px solid #1e293b', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{ex.title}</div>
+                    <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                      {ex.duration_minutes} mins • {ex.total_marks} marks
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedExam(ex);
+                      setStep('checks');
+                    }}
+                    style={{ padding: '8px 16px', borderRadius: 8, background: '#2563eb', color: '#fff', border: 'none', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    Select Exam
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
