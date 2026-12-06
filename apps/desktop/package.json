@@ -1,6 +1,8 @@
 {
   "name": "@bigolabs/desktop",
   "version": "0.1.0",
+  "description": "BIGOLABS RANKR Secure Desktop Examination Client",
+  "author": "BIG-O Labs",
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {
@@ -22,7 +24,8 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^35.0.0",
+    "app-builder-bin": "^5.0.0-alpha.10",
+    "electron": "35.7.5",
     "electron-builder": "^25.1.8",
     "tailwindcss": "^4.1.3",
     "typescript": "^5.7.2",

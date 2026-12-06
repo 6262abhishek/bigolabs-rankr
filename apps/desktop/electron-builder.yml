@@ -1,5 +1,6 @@
 appId: com.bigolabs.rankr.desktop
 productName: BIGOLABS RANKR
+electronVersion: "35.7.5"
 directories:
   output: release
 files:
