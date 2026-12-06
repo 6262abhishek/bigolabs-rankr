@@ -1,0 +1,10 @@
+node_modules
+apps/desktop/release
+apps/desktop/.stage
+apps/desktop/dist
+apps/desktop/dist-electron
+apps/api/dist
+apps/web/.next
+.env
+.env.local
+apps/web/.env.local
