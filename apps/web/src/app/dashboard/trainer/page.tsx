@@ -1,9 +1,6 @@
 import { redirect } from 'next/navigation';
-import { BookOpen, ClipboardCheck, Eye, Layers, PlusCircle, Users } from 'lucide-react';
-import { DashboardShell } from '@/components/DashboardShell';
-import { StatCard } from '@/components/StatCard';
 import { createClient } from '@/lib/supabase/server';
-import { TrainerWorkspaceClient } from './TrainerWorkspaceClient';
+import { TrainerDashboardClient } from './TrainerDashboardClient';
 
 export default async function TrainerDashboardPage() {
   const supabase = await createClient();
@@ -13,69 +10,43 @@ export default async function TrainerDashboardPage() {
 
   if (!user) redirect('/auth/login');
 
-  const [{ data: memberships }, { data: batches }, { data: questions }, { data: exams }, { data: events }] =
+  const [{ data: memberships }, { data: batches }, { data: questions }, { data: exams }, { data: events }, { data: submissions }, { data: results }] =
     await Promise.all([
-      supabase.from('organization_members').select('organization_id, organizations(name)').eq('user_id', user.id),
+      supabase.from('organization_members').select('organization_id').eq('user_id', user.id),
       supabase.from('batches').select('*').order('created_at', { ascending: false }),
       supabase.from('questions').select('*').order('created_at', { ascending: false }),
       supabase.from('exams').select('*').order('created_at', { ascending: false }),
-      supabase.from('proctoring_events').select('*').order('occurred_at', { ascending: false }).limit(20),
+      supabase.from('proctoring_events').select('*').order('occurred_at', { ascending: false }).limit(25),
+      supabase.from('code_submissions').select('id, language, submission_type, status, created_at, questions(title), profiles(full_name, email)').order('created_at', { ascending: false }).limit(25),
+      supabase.from('results').select('id, total_score, max_score, percentage, rank, status, exams(title), profiles(full_name, email)').order('created_at', { ascending: false }).limit(50),
     ]);
 
   const orgId = memberships?.[0]?.organization_id ?? null;
 
-  const navItems = [
-    { label: 'Overview', href: '/dashboard/trainer', icon: <Layers className="h-4 w-4" /> },
-    { label: 'Question Bank', href: '#questions', icon: <BookOpen className="h-4 w-4" /> },
-    { label: 'Create Exam', href: '#exams', icon: <PlusCircle className="h-4 w-4" /> },
-    { label: 'Live Monitoring', href: '#monitoring', icon: <Eye className="h-4 w-4" /> },
-  ];
+  const { data: studentMembers } = orgId
+    ? await supabase
+        .from('organization_members')
+        .select('id, status, profiles(full_name, email), roles!inner(code)')
+        .eq('organization_id', orgId)
+        .eq('roles.code', 'student')
+    : { data: [] };
+
+  const initialStudents = (studentMembers ?? []).map((m) => {
+    const p = m.profiles as unknown as { full_name?: string; email?: string } | null;
+    return { id: m.id, fullName: p?.full_name ?? '', email: p?.email ?? '', status: m.status };
+  });
 
   return (
-    <DashboardShell
-      title="Trainer Studio"
-      roleLabel="Trainer"
+    <TrainerDashboardClient
       userEmail={user.email ?? ''}
-      navItems={navItems}
-    >
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="My Batches"
-          value={(batches ?? []).length}
-          hint="Assigned cohorts"
-          tone="blue"
-          icon={<Users className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Question Bank"
-          value={(questions ?? []).length}
-          hint="Coding challenges"
-          tone="indigo"
-          icon={<BookOpen className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Examinations"
-          value={(exams ?? []).length}
-          hint="Scheduled & active"
-          tone="emerald"
-          icon={<ClipboardCheck className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Proctoring Events"
-          value={(events ?? []).length}
-          hint="Timeline flags"
-          tone="amber"
-          icon={<Eye className="h-5 w-5" />}
-        />
-      </div>
-
-      <TrainerWorkspaceClient
-        organizationId={orgId}
-        initialQuestions={questions ?? []}
-        initialExams={exams ?? []}
-        initialBatches={batches ?? []}
-        initialEvents={events ?? []}
-      />
-    </DashboardShell>
+      organizationId={orgId}
+      initialQuestions={questions ?? []}
+      initialExams={exams ?? []}
+      initialBatches={batches ?? []}
+      initialEvents={events ?? []}
+      initialStudents={initialStudents}
+      initialSubmissions={(submissions ?? []) as never}
+      initialResults={(results ?? []) as never}
+    />
   );
 }

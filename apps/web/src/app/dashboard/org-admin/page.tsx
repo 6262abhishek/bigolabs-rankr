@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
-import { Building2, ClipboardList, Settings, ShieldAlert, Users } from 'lucide-react';
-import { DashboardShell } from '@/components/DashboardShell';
-import { StatCard } from '@/components/StatCard';
 import { createClient } from '@/lib/supabase/server';
-import { OrgAdminWorkspaceClient, type OrgBatchItem, type OrgMemberItem } from './OrgAdminWorkspaceClient';
+import {
+  OrgAdminDashboardClient,
+  type OrgBatchItem,
+  type OrgMemberItem,
+} from './OrgAdminDashboardClient';
 
 export default async function OrgAdminDashboardPage() {
   const supabase = await createClient();
@@ -23,28 +24,32 @@ export default async function OrgAdminDashboardPage() {
 
   const orgId = myMembership?.organization_id ?? null;
 
-  const [{ data: members }, { data: batches }, { data: exams }, { data: settings }] = await Promise.all([
-    orgId
-      ? supabase
-          .from('organization_members')
-          .select('id, organization_id, user_id, status, joined_at, profiles(full_name, email), roles(code, name)')
-          .eq('organization_id', orgId)
-          .order('created_at', { ascending: false })
-      : Promise.resolve({ data: [] }),
-    orgId
-      ? supabase
-          .from('batches')
-          .select('id, organization_id, name, code, description, status, batch_members(id, user_id, member_role, profiles(full_name, email))')
-          .eq('organization_id', orgId)
-          .order('created_at', { ascending: false })
-      : Promise.resolve({ data: [] }),
-    orgId
-      ? supabase.from('exams').select('id').eq('organization_id', orgId)
-      : Promise.resolve({ data: [] }),
-    orgId
-      ? supabase.from('organization_settings').select('default_proctoring_enabled').eq('organization_id', orgId).maybeSingle()
-      : Promise.resolve({ data: null }),
-  ]);
+  const [{ data: members }, { data: batches }, { data: exams }, { data: results }, { data: settings }] =
+    await Promise.all([
+      orgId
+        ? supabase
+            .from('organization_members')
+            .select('id, organization_id, user_id, status, joined_at, profiles(full_name, email), roles(code, name)')
+            .eq('organization_id', orgId)
+            .order('created_at', { ascending: false })
+        : Promise.resolve({ data: [] }),
+      orgId
+        ? supabase
+            .from('batches')
+            .select('id, organization_id, name, code, description, status, batch_members(id, user_id, member_role, profiles(full_name, email))')
+            .eq('organization_id', orgId)
+            .order('created_at', { ascending: false })
+        : Promise.resolve({ data: [] }),
+      orgId
+        ? supabase.from('exams').select('id, title, duration_minutes, total_marks, status, results_published').eq('organization_id', orgId).order('created_at', { ascending: false })
+        : Promise.resolve({ data: [] }),
+      orgId
+        ? supabase.from('results').select('id, total_score, max_score, percentage, status, exams(title), profiles(full_name, email)').eq('organization_id', orgId).order('created_at', { ascending: false }).limit(50)
+        : Promise.resolve({ data: [] }),
+      orgId
+        ? supabase.from('organization_settings').select('*').eq('organization_id', orgId).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
 
   const initialMembers: OrgMemberItem[] = (members ?? []).map((m) => {
     const profile = m.profiles as unknown as { full_name?: string; email?: string } | null;
@@ -86,56 +91,15 @@ export default async function OrgAdminDashboardPage() {
     };
   });
 
-  const navItems = [
-    { label: 'Org Overview', href: '/dashboard/org-admin', icon: <Building2 className="h-4 w-4" /> },
-    { label: 'Members', href: '#members', icon: <Users className="h-4 w-4" /> },
-    { label: 'Batches', href: '#exams', icon: <ClipboardList className="h-4 w-4" /> },
-    { label: 'Settings', href: '#settings', icon: <Settings className="h-4 w-4" /> },
-  ];
-
   return (
-    <DashboardShell
-      title="Organization Control"
-      roleLabel="Org Admin"
+    <OrgAdminDashboardClient
       userEmail={user.email ?? ''}
-      navItems={navItems}
-    >
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Organization Members"
-          value={initialMembers.length}
-          hint="Trainers & students"
-          tone="blue"
-          icon={<Users className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Active Batches"
-          value={initialBatches.length}
-          hint="Learning cohorts"
-          tone="indigo"
-          icon={<Building2 className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Scheduled Exams"
-          value={(exams ?? []).length}
-          hint="Organization assessments"
-          tone="emerald"
-          icon={<ClipboardList className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Proctoring Policy"
-          value={settings?.default_proctoring_enabled ? 'Enabled' : 'Custom'}
-          hint="Privacy-first defaults"
-          tone="amber"
-          icon={<ShieldAlert className="h-5 w-5" />}
-        />
-      </div>
-
-      <OrgAdminWorkspaceClient
-        organizationId={orgId}
-        initialMembers={initialMembers}
-        initialBatches={initialBatches}
-      />
-    </DashboardShell>
+      organizationId={orgId}
+      initialMembers={initialMembers}
+      initialBatches={initialBatches}
+      initialExams={exams ?? []}
+      initialResults={(results ?? []) as never}
+      initialSettings={settings}
+    />
   );
 }

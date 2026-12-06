@@ -1,0 +1,287 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  Award,
+  Bell,
+  CalendarClock,
+  CheckCircle2,
+  Download,
+  FileCode2,
+  History,
+  LayoutDashboard,
+  Monitor,
+  PlayCircle,
+  User,
+} from 'lucide-react';
+import type { Database } from '@bigolabs/shared';
+import { DashboardShell, type NavItem } from '@/components/DashboardShell';
+import { StatCard } from '@/components/StatCard';
+
+type Exam = Database['public']['Tables']['exams']['Row'];
+type Session = Database['public']['Tables']['exam_sessions']['Row'];
+type Result = Database['public']['Tables']['results']['Row'] & { exams: { title?: string } | null };
+type Certificate = Database['public']['Tables']['certificates']['Row'] & { exams: { title?: string } | null };
+type Notification = Database['public']['Tables']['notifications']['Row'];
+
+interface ReleaseDownload {
+  platform: string;
+  label: string;
+  url: string | null;
+  version: string | null;
+}
+
+const VALID_TABS = [
+  'overview',
+  'my-exams',
+  'upcoming',
+  'history',
+  'results',
+  'certificates',
+  'notifications',
+  'profile',
+  'desktop-app',
+];
+
+export function StudentDashboardClient({
+  userEmail,
+  fullName,
+  exams,
+  sessions,
+  results,
+  certificates,
+  notifications,
+  releaseDownloads,
+}: {
+  userEmail: string;
+  fullName: string;
+  exams: Exam[];
+  sessions: Session[];
+  results: Result[];
+  certificates: Certificate[];
+  notifications: Notification[];
+  releaseDownloads: ReleaseDownload[];
+}) {
+  const [activeSection, setActiveSection] = useState('overview');
+
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t && VALID_TABS.includes(t)) setActiveSection(t);
+  }, []);
+
+  const now = new Date();
+  const sessionByExam = new Map(sessions.map((s) => [s.exam_id, s]));
+  const availableExams = exams.filter((e) => new Date(e.starts_at) <= now && new Date(e.ends_at) >= now);
+  const upcomingExams = exams.filter((e) => new Date(e.starts_at) > now);
+  const completedSessions = sessions.filter((s) => s.status === 'submitted' || s.status === 'auto_submitted');
+
+  const navItems: NavItem[] = [
+    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'my-exams', label: 'My Examinations', icon: <PlayCircle className="h-4 w-4" />, badge: availableExams.length },
+    { id: 'upcoming', label: 'Upcoming Exams', icon: <CalendarClock className="h-4 w-4" />, badge: upcomingExams.length },
+    { id: 'history', label: 'Exam History', icon: <History className="h-4 w-4" />, badge: completedSessions.length },
+    { id: 'results', label: 'Results', icon: <Award className="h-4 w-4" />, badge: results.length },
+    { id: 'certificates', label: 'Certificates', icon: <CheckCircle2 className="h-4 w-4" />, badge: certificates.length },
+    { id: 'notifications', label: 'Notifications', icon: <Bell className="h-4 w-4" />, badge: notifications.length },
+    { id: 'profile', label: 'Profile', icon: <User className="h-4 w-4" /> },
+    { id: 'desktop-app', label: 'Download Desktop App', icon: <Download className="h-4 w-4" /> },
+  ];
+
+  const renderExamCard = (exam: Exam) => {
+    const sess = sessionByExam.get(exam.id);
+    const isOpen = new Date(exam.starts_at) <= now && new Date(exam.ends_at) >= now;
+    return (
+      <div key={exam.id} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+            <FileCode2 className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">{exam.title}</span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {exam.duration_minutes} mins • {exam.total_marks} marks
+              </span>
+            </div>
+            <div className="mt-1 text-xs text-slate-500">
+              Window: {new Date(exam.starts_at).toLocaleString()} — {new Date(exam.ends_at).toLocaleString()}
+            </div>
+          </div>
+        </div>
+        <div>
+          {sess?.status === 'submitted' || sess?.status === 'auto_submitted' ? (
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Submitted
+            </span>
+          ) : isOpen ? (
+            <Link href={`/exam/${exam.id}`} className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+              {sess ? 'Resume Exam' : 'Start Exam'} <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          ) : (
+            <span className="rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">Scheduled</span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <DashboardShell
+      title="Candidate Workspace"
+      roleLabel="Candidate"
+      userEmail={userEmail}
+      navItems={navItems}
+      activeSection={activeSection}
+      onSelectSection={setActiveSection}
+      notificationCount={notifications.filter((n) => !n.is_read).length}
+      onNotificationClick={() => setActiveSection('notifications')}
+      onProfileClick={() => setActiveSection('profile')}
+    >
+      {activeSection === 'overview' && (
+        <div className="space-y-8">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <StatCard label="Available Now" value={availableExams.length} hint="Ready to attend" tone="blue" icon={<PlayCircle className="h-5 w-5" />} />
+            <StatCard label="Upcoming Exams" value={upcomingExams.length} hint="Scheduled windows" tone="indigo" icon={<CalendarClock className="h-5 w-5" />} />
+            <StatCard label="Completed" value={completedSessions.length} hint="Submitted attempts" tone="emerald" icon={<CheckCircle2 className="h-5 w-5" />} />
+            <StatCard label="Certificates" value={certificates.length} hint="Verified credentials" tone="amber" icon={<Award className="h-5 w-5" />} />
+          </div>
+
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+              <h2 className="text-base font-bold">Active Examinations</h2>
+              <button type="button" onClick={() => setActiveSection('my-exams')} className="text-xs font-semibold text-blue-600 hover:underline">View All</button>
+            </div>
+            <div className="mt-4 space-y-3">
+              {availableExams.length === 0 ? <p className="text-sm text-slate-500">No active examinations right now.</p> : availableExams.map(renderExamCard)}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeSection === 'my-exams' && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="text-base font-bold">My Examinations ({exams.length})</h2>
+          <div className="mt-4 space-y-3">
+            {exams.length === 0 ? <p className="text-sm text-slate-500">No examinations assigned yet.</p> : exams.map(renderExamCard)}
+          </div>
+        </section>
+      )}
+
+      {activeSection === 'upcoming' && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="text-base font-bold">Upcoming Examinations ({upcomingExams.length})</h2>
+          <div className="mt-4 space-y-3">
+            {upcomingExams.length === 0 ? <p className="text-sm text-slate-500">No upcoming scheduled examinations.</p> : upcomingExams.map(renderExamCard)}
+          </div>
+        </section>
+      )}
+
+      {activeSection === 'history' && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="text-base font-bold">Examination History ({completedSessions.length})</h2>
+          <div className="mt-4 space-y-3">
+            {completedSessions.length === 0 ? <p className="text-sm text-slate-500">No completed examination attempts yet.</p> : completedSessions.map((s) => (
+              <div key={s.id} className="flex items-center justify-between rounded-xl border border-slate-200/80 p-4 text-sm dark:border-slate-800">
+                <div>
+                  <div className="font-semibold">Session {s.id.slice(0, 8)}</div>
+                  <div className="text-xs text-slate-500">Submitted: {s.submitted_at ? new Date(s.submitted_at).toLocaleString() : '—'}</div>
+                </div>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{s.status}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {activeSection === 'results' && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="text-base font-bold">Published Results ({results.length})</h2>
+          <div className="mt-4 space-y-3">
+            {results.length === 0 ? <p className="text-sm text-slate-500">No published results yet.</p> : results.map((r) => (
+              <div key={r.id} className="flex items-center justify-between rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
+                <div>
+                  <div className="font-semibold">{r.exams?.title ?? 'Examination'}</div>
+                  <div className="text-xs text-slate-500">Score: {r.total_score}/{r.max_score} ({r.percentage}%) {r.rank ? `• Rank #${r.rank}` : ''}</div>
+                </div>
+                <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">Published</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {activeSection === 'certificates' && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="text-base font-bold">Verified Certificates ({certificates.length})</h2>
+          <div className="mt-4 space-y-3">
+            {certificates.length === 0 ? <p className="text-sm text-slate-500">No certificates issued yet. Score 50% or higher on published exams to earn one.</p> : certificates.map((c) => (
+              <div key={c.id} className="flex items-center justify-between rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
+                <div>
+                  <div className="font-semibold">{c.exams?.title ?? 'Certificate'}</div>
+                  <div className="font-mono text-xs text-slate-500">Code: {c.certificate_code} • Issued: {new Date(c.issued_at).toLocaleDateString()}</div>
+                </div>
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">Verified</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {activeSection === 'notifications' && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="text-base font-bold">Notifications ({notifications.length})</h2>
+          <div className="mt-4 space-y-3">
+            {notifications.length === 0 ? <p className="text-sm text-slate-500">You are all caught up.</p> : notifications.map((n) => (
+              <div key={n.id} className="rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
+                <div className="font-semibold text-sm">{n.title}</div>
+                <div className="mt-0.5 text-xs text-slate-500">{n.body}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {activeSection === 'profile' && (
+        <section className="max-w-xl rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="text-base font-bold">Candidate Profile</h2>
+          <div className="mt-4 space-y-3 text-sm">
+            <div className="rounded-xl border border-slate-200/80 p-4 dark:border-slate-800"><span className="text-slate-500">Full Name:</span> <strong>{fullName || '—'}</strong></div>
+            <div className="rounded-xl border border-slate-200/80 p-4 dark:border-slate-800"><span className="text-slate-500">Email:</span> <strong>{userEmail}</strong></div>
+            <div className="rounded-xl border border-slate-200/80 p-4 dark:border-slate-800"><span className="text-slate-500">Role:</span> <strong>Student / Candidate</strong></div>
+          </div>
+        </section>
+      )}
+
+      {activeSection === 'desktop-app' && (
+        <section className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/90 via-white to-indigo-50/60 p-6 shadow-xs dark:border-blue-900/50 dark:from-blue-950/30 dark:via-slate-900 dark:to-indigo-950/20">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-600/25">
+              <Monitor className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold">BIGOLABS RANKR Desktop Examination Client</h2>
+              <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-400">
+                Required for proctored examinations. Supports Windows, macOS, and Linux with automated camera, microphone, and connectivity verification.
+              </p>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-3">
+            {releaseDownloads.map((item) =>
+              item.url ? (
+                <a key={item.platform} href={item.url} download className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700">
+                  <Download className="h-3.5 w-3.5" /> {item.label} {item.version ? `v${item.version}` : ''}
+                </a>
+              ) : (
+                <span key={item.platform} className="inline-flex cursor-not-allowed items-center gap-2 rounded-xl border border-slate-300 bg-white/80 px-4 py-2.5 text-xs font-medium text-slate-400 dark:border-slate-700 dark:bg-slate-900/70">
+                  <Download className="h-3.5 w-3.5" /> {item.label} (Not uploaded yet)
+                </span>
+              ),
+            )}
+          </div>
+        </section>
+      )}
+    </DashboardShell>
+  );
+}
