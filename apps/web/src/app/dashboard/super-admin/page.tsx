@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { Activity, Building2, CreditCard, Package, Shield, Users } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
 import { createClient } from '@/lib/supabase/server';
+import { SuperAdminOrgsClient } from './SuperAdminOrgsClient';
 
 export default async function SuperAdminDashboardPage() {
   const supabase = await createClient();
@@ -63,26 +64,7 @@ export default async function SuperAdminDashboardPage() {
         ))}
       </div>
 
-      <section id="orgs" className="mt-8 rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
-        <h2 className="text-base font-semibold">Tenant Organizations</h2>
-        <div className="mt-4 space-y-2">
-          {(orgs ?? []).length === 0 ? (
-            <p className="text-sm text-slate-500">No organizations onboarded yet.</p>
-          ) : (
-            (orgs ?? []).map((o) => (
-              <div key={o.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-                <div>
-                  <div className="font-semibold">{o.name}</div>
-                  <div className="text-xs text-slate-500">{o.org_type} • /{o.slug}</div>
-                </div>
-                <span className="rounded bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                  {o.status}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-      </section>
+      <SuperAdminOrgsClient initialOrgs={orgs ?? []} />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section id="subscriptions" className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">

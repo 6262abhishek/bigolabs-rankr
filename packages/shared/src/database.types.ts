@@ -1208,6 +1208,10 @@ export type Database = {
       }
       organizations: {
         Row: {
+          address: string | null
+          contact_email: string | null
+          contact_person: string | null
+          contact_phone: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -1221,6 +1225,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          address?: string | null
+          contact_email?: string | null
+          contact_person?: string | null
+          contact_phone?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -1233,6 +1241,10 @@ export type Database = {
           website?: string | null
         }
         Update: {
+          address?: string | null
+          contact_email?: string | null
+          contact_person?: string | null
+          contact_phone?: string | null
           created_at?: string
           created_by?: string | null
           id?: string

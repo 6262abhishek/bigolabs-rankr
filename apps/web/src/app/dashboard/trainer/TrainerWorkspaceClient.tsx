@@ -1,8 +1,29 @@
 'use client';
 
 import { useState } from 'react';
+import { apiRequest } from '@/lib/api';
 import { createClient } from '@/lib/supabase/client';
 import type { Database } from '@bigolabs/shared';
+
+interface PreviewCandidate {
+  sessionId: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  totalScore: number;
+  maxScore: number;
+  percentage: number;
+  rank: number;
+  status: string;
+}
+
+interface PreviewResponse {
+  examId: string;
+  examTitle: string;
+  totalMarks: number;
+  resultsPublished: boolean;
+  candidates: PreviewCandidate[];
+}
 
 type Question = Database['public']['Tables']['questions']['Row'];
 type Exam = Database['public']['Tables']['exams']['Row'];
@@ -41,6 +62,59 @@ export function TrainerWorkspaceClient({
   const [eDuration, setEDuration] = useState(90);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
   const [assignBatchId, setAssignBatchId] = useState(initialBatches[0]?.id ?? '');
+
+  // Results Preview & Publication
+  const [publishBatchId, setPublishBatchId] = useState('');
+  const [previewData, setPreviewData] = useState<PreviewResponse | null>(null);
+  const [confirmPublishExam, setConfirmPublishExam] = useState<Exam | null>(null);
+  const [resultBusy, setResultBusy] = useState(false);
+
+  const handlePreviewResults = async (examId: string) => {
+    setResultBusy(true);
+    setStatusMsg(null);
+    try {
+      const q = publishBatchId ? `?batchId=${encodeURIComponent(publishBatchId)}` : '';
+      const data = await apiRequest<PreviewResponse>(`/results/exams/${examId}/preview${q}`);
+      setPreviewData(data);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Failed to load result preview');
+    } finally {
+      setResultBusy(false);
+    }
+  };
+
+  const handlePublishResults = async () => {
+    if (!confirmPublishExam) return;
+    setResultBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await apiRequest<{ publishedCount: number }>(
+        `/results/exams/${confirmPublishExam.id}/publish`,
+        {
+          method: 'POST',
+          body: publishBatchId ? { batchId: publishBatchId } : {},
+        },
+      );
+      if (!publishBatchId) {
+        setExams((prev) =>
+          prev.map((ex) =>
+            ex.id === confirmPublishExam.id ? { ...ex, results_published: true } : ex,
+          ),
+        );
+      }
+      setStatusMsg(
+        `Published results for ${res.publishedCount} candidate(s) in "${confirmPublishExam.title}" (audit log recorded).`,
+      );
+      setConfirmPublishExam(null);
+      if (previewData?.examId === confirmPublishExam.id) {
+        await handlePreviewResults(confirmPublishExam.id);
+      }
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Failed to publish results');
+    } finally {
+      setResultBusy(false);
+    }
+  };
 
   const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -325,6 +399,159 @@ export function TrainerWorkspaceClient({
           </form>
         </section>
       </div>
+
+      {/* Exam Results & Publication */}
+      <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold">Exam Results &amp; Publication</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Students can view scores and certificates only after authorized publication (logged in audit logs).
+            </p>
+          </div>
+          <select
+            value={publishBatchId}
+            onChange={(e) => setPublishBatchId(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+          >
+            <option value="">Scope: Entire Examination</option>
+            {initialBatches.map((b) => (
+              <option key={b.id} value={b.id}>
+                Batch: {b.name} ({b.code})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
+          {exams.length === 0 ? (
+            <p className="py-4 text-sm text-slate-500">No examinations created yet.</p>
+          ) : (
+            exams.map((ex) => (
+              <div key={ex.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm">{ex.title}</span>
+                    <span
+                      className={`rounded px-2 py-0.5 text-xs font-semibold ${
+                        ex.results_published
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-400'
+                      }`}
+                    >
+                      {ex.results_published ? 'Published' : 'Unpublished'}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    {ex.duration_minutes} mins • {ex.total_marks} marks
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={resultBusy}
+                    onClick={() => handlePreviewResults(ex.id)}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-900"
+                  >
+                    Preview Results
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resultBusy}
+                    onClick={() => setConfirmPublishExam(ex)}
+                    className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    Publish Results
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {previewData && (
+          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">
+                Preview: {previewData.examTitle} ({previewData.candidates.length} submitted)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPreviewData(null)}
+                className="text-xs text-slate-500 hover:underline"
+              >
+                Close Preview
+              </button>
+            </div>
+            {previewData.candidates.length === 0 ? (
+              <p className="mt-2 text-xs text-slate-500">No submitted attempts found for this selection.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
+                    <tr>
+                      <th className="py-2 pr-3">Rank</th>
+                      <th className="py-2 pr-3">Candidate</th>
+                      <th className="py-2 pr-3">Email</th>
+                      <th className="py-2 pr-3">Score</th>
+                      <th className="py-2 pr-3">%</th>
+                      <th className="py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {previewData.candidates.map((c) => (
+                      <tr key={c.sessionId}>
+                        <td className="py-2 pr-3 font-semibold">#{c.rank}</td>
+                        <td className="py-2 pr-3">{c.fullName || '—'}</td>
+                        <td className="py-2 pr-3 text-slate-500">{c.email}</td>
+                        <td className="py-2 pr-3">
+                          {c.totalScore}/{c.maxScore}
+                        </td>
+                        <td className="py-2 pr-3">{c.percentage}%</td>
+                        <td className="py-2">{c.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Publish Confirmation Dialog */}
+      {confirmPublishExam && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-950">
+            <h3 className="text-base font-bold">Confirm Result Publication</h3>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+              Are you sure you want to publish results for{' '}
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {confirmPublishExam.title}
+              </span>
+              {publishBatchId ? ' (selected batch only)' : ' (entire examination)'}? Candidates will
+              immediately see their scores, ranks, and certificates.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmPublishExam(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resultBusy}
+                onClick={handlePublishResults}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {resultBusy ? 'Publishing...' : 'Confirm & Publish'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Live Proctoring Timeline */}
       <section id="monitoring" className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
