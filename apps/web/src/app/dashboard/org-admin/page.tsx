@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Building2, ClipboardList, Settings, ShieldAlert, Users } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
+import { StatCard } from '@/components/StatCard';
 import { createClient } from '@/lib/supabase/server';
 import { OrgAdminWorkspaceClient, type OrgBatchItem, type OrgMemberItem } from './OrgAdminWorkspaceClient';
 
@@ -94,26 +95,40 @@ export default async function OrgAdminDashboardPage() {
 
   return (
     <DashboardShell
-      title="Organization Admin Dashboard"
+      title="Organization Control"
       roleLabel="Org Admin"
       userEmail={user.email ?? ''}
       navItems={navItems}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: 'Organization Members', value: initialMembers.length, icon: <Users className="h-5 w-5 text-blue-600" /> },
-          { label: 'Active Batches', value: initialBatches.length, icon: <Building2 className="h-5 w-5 text-indigo-600" /> },
-          { label: 'Scheduled Exams', value: (exams ?? []).length, icon: <ClipboardList className="h-5 w-5 text-emerald-600" /> },
-          { label: 'Proctoring Default', value: settings?.default_proctoring_enabled ? 'Enabled' : 'Custom', icon: <ShieldAlert className="h-5 w-5 text-amber-500" /> },
-        ].map((s) => (
-          <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-500">{s.label}</span>
-              {s.icon}
-            </div>
-            <div className="mt-2 text-2xl font-bold">{s.value}</div>
-          </div>
-        ))}
+        <StatCard
+          label="Organization Members"
+          value={initialMembers.length}
+          hint="Trainers & students"
+          tone="blue"
+          icon={<Users className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Active Batches"
+          value={initialBatches.length}
+          hint="Learning cohorts"
+          tone="indigo"
+          icon={<Building2 className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Scheduled Exams"
+          value={(exams ?? []).length}
+          hint="Organization assessments"
+          tone="emerald"
+          icon={<ClipboardList className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Proctoring Policy"
+          value={settings?.default_proctoring_enabled ? 'Enabled' : 'Custom'}
+          hint="Privacy-first defaults"
+          tone="amber"
+          icon={<ShieldAlert className="h-5 w-5" />}
+        />
       </div>
 
       <OrgAdminWorkspaceClient

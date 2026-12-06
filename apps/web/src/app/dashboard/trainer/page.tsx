@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { BookOpen, ClipboardCheck, Eye, Layers, PlusCircle, Users } from 'lucide-react';
 import { DashboardShell } from '@/components/DashboardShell';
+import { StatCard } from '@/components/StatCard';
 import { createClient } from '@/lib/supabase/server';
 import { TrainerWorkspaceClient } from './TrainerWorkspaceClient';
 
@@ -32,26 +33,40 @@ export default async function TrainerDashboardPage() {
 
   return (
     <DashboardShell
-      title="Trainer Dashboard"
+      title="Trainer Studio"
       roleLabel="Trainer"
       userEmail={user.email ?? ''}
       navItems={navItems}
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: 'My Batches', value: (batches ?? []).length, icon: <Users className="h-5 w-5 text-blue-600" /> },
-          { label: 'Question Bank', value: (questions ?? []).length, icon: <BookOpen className="h-5 w-5 text-indigo-600" /> },
-          { label: 'Examinations', value: (exams ?? []).length, icon: <ClipboardCheck className="h-5 w-5 text-emerald-600" /> },
-          { label: 'Proctoring Events', value: (events ?? []).length, icon: <Eye className="h-5 w-5 text-amber-500" /> },
-        ].map((s) => (
-          <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-500">{s.label}</span>
-              {s.icon}
-            </div>
-            <div className="mt-2 text-2xl font-bold">{s.value}</div>
-          </div>
-        ))}
+        <StatCard
+          label="My Batches"
+          value={(batches ?? []).length}
+          hint="Assigned cohorts"
+          tone="blue"
+          icon={<Users className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Question Bank"
+          value={(questions ?? []).length}
+          hint="Coding challenges"
+          tone="indigo"
+          icon={<BookOpen className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Examinations"
+          value={(exams ?? []).length}
+          hint="Scheduled & active"
+          tone="emerald"
+          icon={<ClipboardCheck className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Proctoring Events"
+          value={(events ?? []).length}
+          hint="Timeline flags"
+          tone="amber"
+          icon={<Eye className="h-5 w-5" />}
+        />
       </div>
 
       <TrainerWorkspaceClient
