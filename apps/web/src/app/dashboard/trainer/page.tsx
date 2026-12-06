@@ -12,6 +12,7 @@ export default async function TrainerDashboardPage() {
 
   const [
     { data: profile },
+    { data: trainerProfile },
     { data: memberships },
     { data: batchMemberships },
     { data: batches },
@@ -22,10 +23,11 @@ export default async function TrainerDashboardPage() {
     { data: results },
   ] = await Promise.all([
     supabase.from('profiles').select('full_name, phone, avatar_path').eq('id', user.id).maybeSingle(),
+    supabase.from('trainer_profiles').select('*').eq('user_id', user.id).maybeSingle(),
     supabase.from('organization_members').select('organization_id, organizations(name, org_type)').eq('user_id', user.id).eq('status', 'active'),
     supabase.from('batch_members').select('member_role, batches(name, code)').eq('user_id', user.id),
-    supabase.from('batches').select('*').order('created_at', { ascending: false }),
-    supabase.from('questions').select('*').order('created_at', { ascending: false }),
+    supabase.from('batches').select('*, batch_members(id, member_role)').order('created_at', { ascending: false }),
+    supabase.from('questions').select('*, question_versions(*), test_cases(*)').order('created_at', { ascending: false }),
     supabase.from('exams').select('*').order('created_at', { ascending: false }),
     supabase.from('proctoring_events').select('*').order('occurred_at', { ascending: false }).limit(25),
     supabase.from('code_submissions').select('id, language, submission_type, status, created_at, questions(title), profiles(full_name, email)').order('created_at', { ascending: false }).limit(25),
@@ -71,12 +73,13 @@ export default async function TrainerDashboardPage() {
       fullName={profile?.full_name ?? ''}
       phone={profile?.phone ?? ''}
       avatarUrl={avatarUrl}
+      trainerProfile={trainerProfile ?? null}
       organizations={organizations}
       trainerBatches={trainerBatches}
       organizationId={orgId}
-      initialQuestions={questions ?? []}
+      initialQuestions={(questions ?? []) as never}
       initialExams={exams ?? []}
-      initialBatches={batches ?? []}
+      initialBatches={(batches ?? []) as never}
       initialEvents={events ?? []}
       initialStudents={initialStudents}
       initialSubmissions={(submissions ?? []) as never}

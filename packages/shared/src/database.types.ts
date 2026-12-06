@@ -159,36 +159,60 @@ export type Database = {
       }
       batches: {
         Row: {
+          academic_session: string | null
+          branch: string | null
           code: string
+          course_degree: string | null
           created_at: string
           created_by: string | null
+          department: string | null
           description: string | null
+          ends_on: string | null
           id: string
+          institution_name: string | null
           name: string
           organization_id: string
+          semester_year: string | null
+          starts_on: string | null
           status: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          academic_session?: string | null
+          branch?: string | null
           code: string
+          course_degree?: string | null
           created_at?: string
           created_by?: string | null
+          department?: string | null
           description?: string | null
+          ends_on?: string | null
           id?: string
+          institution_name?: string | null
           name: string
           organization_id: string
+          semester_year?: string | null
+          starts_on?: string | null
           status?: string
           updated_at?: string
         }
         Update: {
+          academic_session?: string | null
+          branch?: string | null
           code?: string
+          course_degree?: string | null
           created_at?: string
           created_by?: string | null
+          department?: string | null
           description?: string | null
+          ends_on?: string | null
           id?: string
+          institution_name?: string | null
           name?: string
           organization_id?: string
+          semester_year?: string | null
+          starts_on?: string | null
           status?: string
           updated_at?: string
         }
@@ -802,16 +826,22 @@ export type Database = {
       exams: {
         Row: {
           allowed_languages: string[]
+          auto_submit_on_timeout: boolean
+          course_degree: string | null
           created_at: string
           created_by: string | null
           description: string
           duration_minutes: number
           ends_at: string
           id: string
+          institution_name: string | null
+          max_attempts: number
+          negative_marking_percent: number
           organization_id: string
           randomize_questions: boolean
           require_desktop_app: boolean
           results_published: boolean
+          semester_year: string | null
           starts_at: string
           status: string
           title: string
@@ -821,16 +851,22 @@ export type Database = {
         ComputedFields: never
         Insert: {
           allowed_languages?: string[]
+          auto_submit_on_timeout?: boolean
+          course_degree?: string | null
           created_at?: string
           created_by?: string | null
           description?: string
           duration_minutes?: number
           ends_at: string
           id?: string
+          institution_name?: string | null
+          max_attempts?: number
+          negative_marking_percent?: number
           organization_id: string
           randomize_questions?: boolean
           require_desktop_app?: boolean
           results_published?: boolean
+          semester_year?: string | null
           starts_at: string
           status?: string
           title: string
@@ -839,16 +875,22 @@ export type Database = {
         }
         Update: {
           allowed_languages?: string[]
+          auto_submit_on_timeout?: boolean
+          course_degree?: string | null
           created_at?: string
           created_by?: string | null
           description?: string
           duration_minutes?: number
           ends_at?: string
           id?: string
+          institution_name?: string | null
+          max_attempts?: number
+          negative_marking_percent?: number
           organization_id?: string
           randomize_questions?: boolean
           require_desktop_app?: boolean
           results_published?: boolean
+          semester_year?: string | null
           starts_at?: string
           status?: string
           title?: string
@@ -1525,6 +1567,7 @@ export type Database = {
           output_format: string
           problem_statement: string
           question_id: string
+          sample_explanation: string | null
           starter_code: NonNullable<Json>
           time_limit_ms: number
           version_number: number
@@ -1540,6 +1583,7 @@ export type Database = {
           output_format?: string
           problem_statement: string
           question_id: string
+          sample_explanation?: string | null
           starter_code?: NonNullable<Json>
           time_limit_ms?: number
           version_number?: number
@@ -1554,6 +1598,7 @@ export type Database = {
           output_format?: string
           problem_statement?: string
           question_id?: string
+          sample_explanation?: string | null
           starter_code?: NonNullable<Json>
           time_limit_ms?: number
           version_number?: number
@@ -1577,41 +1622,56 @@ export type Database = {
       }
       questions: {
         Row: {
+          allowed_languages: string[]
+          company_name: string | null
           created_at: string
           created_by: string | null
           default_marks: number
           difficulty: string
           id: string
+          is_archived: boolean
           is_published: boolean
+          is_source_verified: boolean
           organization_id: string
           slug: string
+          source_reference: string | null
           tags: string[]
           title: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          allowed_languages?: string[]
+          company_name?: string | null
           created_at?: string
           created_by?: string | null
           default_marks?: number
           difficulty: string
           id?: string
+          is_archived?: boolean
           is_published?: boolean
+          is_source_verified?: boolean
           organization_id: string
           slug: string
+          source_reference?: string | null
           tags?: string[]
           title: string
           updated_at?: string
         }
         Update: {
+          allowed_languages?: string[]
+          company_name?: string | null
           created_at?: string
           created_by?: string | null
           default_marks?: number
           difficulty?: string
           id?: string
+          is_archived?: boolean
           is_published?: boolean
+          is_source_verified?: boolean
           organization_id?: string
           slug?: string
+          source_reference?: string | null
           tags?: string[]
           title?: string
           updated_at?: string
@@ -1917,6 +1977,70 @@ export type Database = {
         }
         Relationships: []
       }
+      student_profiles: {
+        Row: {
+          branch: string | null
+          course_degree: string | null
+          created_at: string
+          department: string | null
+          id: string
+          institution_name: string | null
+          organization_id: string
+          registration_number: string | null
+          roll_number: string | null
+          semester_year: string | null
+          university_name: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch?: string | null
+          course_degree?: string | null
+          created_at?: string
+          department?: string | null
+          id?: string
+          institution_name?: string | null
+          organization_id: string
+          registration_number?: string | null
+          roll_number?: string | null
+          semester_year?: string | null
+          university_name?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          branch?: string | null
+          course_degree?: string | null
+          created_at?: string
+          department?: string | null
+          id?: string
+          institution_name?: string | null
+          organization_id?: string
+          registration_number?: string | null
+          roll_number?: string | null
+          semester_year?: string | null
+          university_name?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_profiles_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           created_at: string
@@ -2006,6 +2130,64 @@ export type Database = {
             columns: ["question_id"]
             isOneToOne: false
             referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trainer_profiles: {
+        Row: {
+          created_at: string
+          experience_years: number
+          expertise_domains: string[]
+          id: string
+          organization_id: string
+          programming_languages: string[]
+          qualification: string | null
+          skills: string[]
+          trainer_code: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          experience_years?: number
+          expertise_domains?: string[]
+          id?: string
+          organization_id: string
+          programming_languages?: string[]
+          qualification?: string | null
+          skills?: string[]
+          trainer_code?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          experience_years?: number
+          expertise_domains?: string[]
+          id?: string
+          organization_id?: string
+          programming_languages?: string[]
+          qualification?: string | null
+          skills?: string[]
+          trainer_code?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trainer_profiles_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trainer_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]

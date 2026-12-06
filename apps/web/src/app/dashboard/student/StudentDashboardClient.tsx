@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Download,
   FileCode2,
+  GraduationCap,
   History,
   LayoutDashboard,
   Monitor,
@@ -29,6 +30,22 @@ type Session = Database['public']['Tables']['exam_sessions']['Row'];
 type Result = Database['public']['Tables']['results']['Row'] & { exams: { title?: string } | null };
 type Certificate = Database['public']['Tables']['certificates']['Row'] & { exams: { title?: string } | null };
 type Notification = Database['public']['Tables']['notifications']['Row'];
+type StudentProfile = Database['public']['Tables']['student_profiles']['Row'];
+
+interface StudentBatch {
+  id: string;
+  name: string;
+  code: string;
+  role: string;
+  institutionName: string | null;
+  courseDegree: string | null;
+  department: string | null;
+  branch: string | null;
+  semesterYear: string | null;
+  academicSession: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+}
 
 interface ReleaseDownload {
   platform: string;
@@ -41,6 +58,7 @@ const VALID_TABS = [
   'overview',
   'my-exams',
   'upcoming',
+  'my-batch',
   'history',
   'results',
   'certificates',
@@ -55,6 +73,7 @@ export function StudentDashboardClient({
   fullName,
   phone,
   avatarUrl,
+  studentProfile,
   organizations,
   batches,
   devices,
@@ -71,8 +90,9 @@ export function StudentDashboardClient({
   fullName: string;
   phone: string;
   avatarUrl: string | null;
+  studentProfile: StudentProfile | null;
   organizations: Array<{ name: string; orgType: string }>;
-  batches: Array<{ name: string; code: string; role: string }>;
+  batches: StudentBatch[];
   devices: Array<{ id: string; osPlatform: string; osVersion: string; appVersion: string; lastVerifiedAt: string }>;
   submissionCount: number;
   exams: Exam[];
@@ -112,6 +132,7 @@ export function StudentDashboardClient({
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
     { id: 'my-exams', label: 'My Examinations', icon: <PlayCircle className="h-4 w-4" />, badge: availableExams.length },
     { id: 'upcoming', label: 'Upcoming Exams', icon: <CalendarClock className="h-4 w-4" />, badge: upcomingExams.length },
+    { id: 'my-batch', label: 'My Batch', icon: <GraduationCap className="h-4 w-4" />, badge: batches.length },
     { id: 'history', label: 'Exam History', icon: <History className="h-4 w-4" />, badge: completedSessions.length },
     { id: 'results', label: 'Results', icon: <Award className="h-4 w-4" />, badge: results.length },
     { id: 'certificates', label: 'Certificates', icon: <CheckCircle2 className="h-4 w-4" />, badge: certificates.length },
@@ -209,6 +230,34 @@ export function StudentDashboardClient({
         </section>
       )}
 
+      {activeSection === 'my-batch' && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+          <h2 className="text-base font-bold">My Enrolled Batches ({batches.length})</h2>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {batches.length === 0 ? (
+              <p className="text-sm text-slate-500">You have not been assigned to a batch yet.</p>
+            ) : (
+              batches.map((b) => (
+                <div key={b.id} className="rounded-xl border border-slate-200/80 p-4 dark:border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">{b.name}</span>
+                    <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">{b.code}</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-slate-500">
+                    <div>Institution: <strong className="text-slate-700 dark:text-slate-300">{b.institutionName || '—'}</strong></div>
+                    <div>Course: <strong className="text-slate-700 dark:text-slate-300">{b.courseDegree || '—'}</strong></div>
+                    <div>Branch: <strong className="text-slate-700 dark:text-slate-300">{b.branch || '—'}</strong></div>
+                    <div>Semester: <strong className="text-slate-700 dark:text-slate-300">{b.semesterYear || '—'}</strong></div>
+                    <div>Session: <strong className="text-slate-700 dark:text-slate-300">{b.academicSession || '—'}</strong></div>
+                    <div>Dates: <strong className="text-slate-700 dark:text-slate-300">{b.startsOn ? `${b.startsOn} → ${b.endsOn ?? ''}` : '—'}</strong></div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      )}
+
       {activeSection === 'history' && (
         <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
           <h2 className="text-base font-bold">Examination History ({completedSessions.length})</h2>
@@ -288,24 +337,41 @@ export function StudentDashboardClient({
       )}
 
       {activeSection === 'profile' && (
-        <ProfileSettingsCard
-          userId={userId}
-          email={userEmail}
-          roleLabel="Student / Candidate"
-          initialFullName={fullName}
-          initialPhone={phone}
-          initialAvatarUrl={avatarUrl}
-          organizations={organizations}
-          batches={batches}
-          devices={devices}
-          stats={[
-            { label: 'Assigned Exams', value: exams.length },
-            { label: 'Completed Attempts', value: completedSessions.length },
-            { label: 'Code Submissions', value: submissionCount },
-            { label: 'Average Score', value: avgPercentage },
-            { label: 'Certificates Earned', value: certificates.length },
-          ]}
-        />
+        <div className="space-y-6">
+          <ProfileSettingsCard
+            userId={userId}
+            email={userEmail}
+            roleLabel="Student / Candidate"
+            initialFullName={fullName}
+            initialPhone={phone}
+            initialAvatarUrl={avatarUrl}
+            organizations={organizations}
+            batches={batches}
+            devices={devices}
+            stats={[
+              { label: 'Assigned Exams', value: exams.length },
+              { label: 'Completed Attempts', value: completedSessions.length },
+              { label: 'Code Submissions', value: submissionCount },
+              { label: 'Average Score', value: avgPercentage },
+              { label: 'Certificates Earned', value: certificates.length },
+            ]}
+          />
+          {studentProfile && (
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+              <h3 className="text-base font-bold">Academic Information</h3>
+              <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div><div className="text-xs text-slate-500">Roll Number</div><div className="font-medium">{studentProfile.roll_number || '—'}</div></div>
+                <div><div className="text-xs text-slate-500">Registration Number</div><div className="font-medium">{studentProfile.registration_number || '—'}</div></div>
+                <div><div className="text-xs text-slate-500">School / College</div><div className="font-medium">{studentProfile.institution_name || '—'}</div></div>
+                <div><div className="text-xs text-slate-500">University</div><div className="font-medium">{studentProfile.university_name || '—'}</div></div>
+                <div><div className="text-xs text-slate-500">Course / Degree</div><div className="font-medium">{studentProfile.course_degree || '—'}</div></div>
+                <div><div className="text-xs text-slate-500">Department</div><div className="font-medium">{studentProfile.department || '—'}</div></div>
+                <div><div className="text-xs text-slate-500">Branch</div><div className="font-medium">{studentProfile.branch || '—'}</div></div>
+                <div><div className="text-xs text-slate-500">Semester / Year</div><div className="font-medium">{studentProfile.semester_year || '—'}</div></div>
+              </div>
+            </section>
+          )}
+        </div>
       )}
 
       {activeSection === 'desktop-app' && (

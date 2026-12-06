@@ -24,19 +24,21 @@ export default async function OrgAdminDashboardPage() {
 
   const orgId = myMembership?.organization_id ?? null;
 
-  const [{ data: members }, { data: batches }, { data: exams }, { data: results }, { data: settings }] =
+  const [{ data: members }, { data: studentProfiles }, { data: trainerProfiles }, { data: batches }, { data: exams }, { data: results }, { data: settings }] =
     await Promise.all([
       orgId
         ? supabase
             .from('organization_members')
-            .select('id, organization_id, user_id, status, joined_at, profiles(full_name, email), roles(code, name)')
+            .select('id, organization_id, user_id, status, joined_at, profiles(full_name, email, phone), roles(code, name)')
             .eq('organization_id', orgId)
             .order('created_at', { ascending: false })
         : Promise.resolve({ data: [] }),
+      orgId ? supabase.from('student_profiles').select('*').eq('organization_id', orgId) : Promise.resolve({ data: [] }),
+      orgId ? supabase.from('trainer_profiles').select('*').eq('organization_id', orgId) : Promise.resolve({ data: [] }),
       orgId
         ? supabase
             .from('batches')
-            .select('id, organization_id, name, code, description, status, batch_members(id, user_id, member_role, profiles(full_name, email))')
+            .select('id, organization_id, name, code, description, status, institution_name, course_degree, department, branch, semester_year, academic_session, starts_on, ends_on, batch_members(id, user_id, member_role, profiles(full_name, email))')
             .eq('organization_id', orgId)
             .order('created_at', { ascending: false })
         : Promise.resolve({ data: [] }),
@@ -51,8 +53,11 @@ export default async function OrgAdminDashboardPage() {
         : Promise.resolve({ data: null }),
     ]);
 
+  const studentMap = new Map((studentProfiles ?? []).map((sp) => [sp.user_id, sp]));
+  const trainerMap = new Map((trainerProfiles ?? []).map((tp) => [tp.user_id, tp]));
+
   const initialMembers: OrgMemberItem[] = (members ?? []).map((m) => {
-    const profile = m.profiles as unknown as { full_name?: string; email?: string } | null;
+    const profile = m.profiles as unknown as { full_name?: string; email?: string; phone?: string | null } | null;
     const role = m.roles as unknown as { code?: string; name?: string } | null;
     return {
       id: m.id,
@@ -62,8 +67,11 @@ export default async function OrgAdminDashboardPage() {
       joinedAt: m.joined_at,
       fullName: profile?.full_name ?? '',
       email: profile?.email ?? '',
+      phone: profile?.phone ?? '',
       roleCode: role?.code ?? 'student',
       roleName: role?.name ?? 'Student',
+      studentProfile: studentMap.get(m.user_id) ?? null,
+      trainerProfile: trainerMap.get(m.user_id) ?? null,
     };
   });
 
@@ -81,6 +89,14 @@ export default async function OrgAdminDashboardPage() {
       code: b.code,
       description: b.description,
       status: b.status,
+      institutionName: b.institution_name,
+      courseDegree: b.course_degree,
+      department: b.department,
+      branch: b.branch,
+      semesterYear: b.semester_year,
+      academicSession: b.academic_session,
+      startsOn: b.starts_on,
+      endsOn: b.ends_on,
       members: bmList.map((bm) => ({
         id: bm.id,
         userId: bm.user_id,

@@ -12,6 +12,7 @@ export default async function StudentDashboardPage() {
 
   const [
     { data: profile },
+    { data: studentProfile },
     { data: orgMemberships },
     { data: batchMemberships },
     { data: devices },
@@ -24,8 +25,9 @@ export default async function StudentDashboardPage() {
     { data: releases },
   ] = await Promise.all([
     supabase.from('profiles').select('full_name, phone, avatar_path').eq('id', user.id).maybeSingle(),
+    supabase.from('student_profiles').select('*').eq('user_id', user.id).maybeSingle(),
     supabase.from('organization_members').select('organizations(name, org_type)').eq('user_id', user.id).eq('status', 'active'),
-    supabase.from('batch_members').select('member_role, batches(name, code)').eq('user_id', user.id),
+    supabase.from('batch_members').select('member_role, batches(id, name, code, institution_name, course_degree, department, branch, semester_year, academic_session, starts_on, ends_on)').eq('user_id', user.id),
     supabase.from('device_registrations').select('id, os_platform, os_version, app_version, last_verified_at').eq('user_id', user.id),
     supabase.from('code_submissions').select('id', { count: 'exact', head: true }).eq('user_id', user.id),
     supabase.from('exams').select('*').order('starts_at', { ascending: true }),
@@ -70,10 +72,35 @@ export default async function StudentDashboardPage() {
   const batches = (batchMemberships ?? [])
     .map((bm) => ({
       role: bm.member_role,
-      batch: bm.batches as unknown as { name: string; code: string } | null,
+      batch: bm.batches as unknown as {
+        id: string;
+        name: string;
+        code: string;
+        institution_name: string | null;
+        course_degree: string | null;
+        department: string | null;
+        branch: string | null;
+        semester_year: string | null;
+        academic_session: string | null;
+        starts_on: string | null;
+        ends_on: string | null;
+      } | null,
     }))
     .filter((b) => b.batch)
-    .map((b) => ({ name: b.batch!.name, code: b.batch!.code, role: b.role }));
+    .map((b) => ({
+      id: b.batch!.id,
+      name: b.batch!.name,
+      code: b.batch!.code,
+      role: b.role,
+      institutionName: b.batch!.institution_name,
+      courseDegree: b.batch!.course_degree,
+      department: b.batch!.department,
+      branch: b.batch!.branch,
+      semesterYear: b.batch!.semester_year,
+      academicSession: b.batch!.academic_session,
+      startsOn: b.batch!.starts_on,
+      endsOn: b.batch!.ends_on,
+    }));
 
   const mappedDevices = (devices ?? []).map((d) => ({
     id: d.id,
@@ -90,6 +117,7 @@ export default async function StudentDashboardPage() {
       fullName={profile?.full_name ?? ''}
       phone={profile?.phone ?? ''}
       avatarUrl={avatarUrl}
+      studentProfile={studentProfile ?? null}
       organizations={organizations}
       batches={batches}
       devices={mappedDevices}

@@ -9,87 +9,93 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { IsEmail, IsIn, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsEmail,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
 import { SYSTEM_ROLES } from '@bigolabs/shared';
 import { CurrentUser, type AuthenticatedUser } from '../auth/current-user.decorator';
 import { Roles, RolesGuard } from '../auth/roles.guard';
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
 import { OrgAdminService } from './org-admin.service';
 
+class StudentProfileDto {
+  @IsOptional() @IsString() rollNumber?: string;
+  @IsOptional() @IsString() registrationNumber?: string;
+  @IsOptional() @IsString() institutionName?: string;
+  @IsOptional() @IsString() universityName?: string;
+  @IsOptional() @IsString() courseDegree?: string;
+  @IsOptional() @IsString() department?: string;
+  @IsOptional() @IsString() branch?: string;
+  @IsOptional() @IsString() semesterYear?: string;
+}
+
+class TrainerProfileDto {
+  @IsOptional() @IsString() trainerCode?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) expertiseDomains?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) programmingLanguages?: string[];
+  @IsOptional() @IsArray() @IsString({ each: true }) skills?: string[];
+  @IsOptional() @IsNumber() experienceYears?: number;
+  @IsOptional() @IsString() qualification?: string;
+}
+
 class AddMemberDto {
-  @IsOptional()
-  @IsUUID()
-  organizationId?: string;
-
-  @IsEmail()
-  email!: string;
-
-  @IsString()
-  @MinLength(2)
-  fullName!: string;
-
-  @IsIn(['trainer', 'student'])
-  roleCode!: 'trainer' | 'student';
-
-  @IsOptional()
-  @IsUUID()
-  batchId?: string;
+  @IsOptional() @IsUUID() organizationId?: string;
+  @IsEmail() email!: string;
+  @IsString() @MinLength(2) fullName!: string;
+  @IsOptional() @IsString() phone?: string;
+  @IsIn(['trainer', 'student']) roleCode!: 'trainer' | 'student';
+  @IsOptional() @IsUUID() batchId?: string;
+  @IsOptional() @IsArray() @IsUUID('4', { each: true }) batchIds?: string[];
+  @IsOptional() @ValidateNested() @Type(() => StudentProfileDto) studentProfile?: StudentProfileDto;
+  @IsOptional() @ValidateNested() @Type(() => TrainerProfileDto) trainerProfile?: TrainerProfileDto;
 }
 
 class UpdateMemberDto {
-  @IsOptional()
-  @IsString()
-  @MinLength(2)
-  fullName?: string;
-
-  @IsOptional()
-  @IsIn(['trainer', 'student', 'org_admin'])
-  roleCode?: 'trainer' | 'student' | 'org_admin';
-
-  @IsOptional()
-  @IsIn(['active', 'suspended'])
-  status?: 'active' | 'suspended';
+  @IsOptional() @IsString() @MinLength(2) fullName?: string;
+  @IsOptional() @IsString() phone?: string;
+  @IsOptional() @IsIn(['trainer', 'student', 'org_admin']) roleCode?: 'trainer' | 'student' | 'org_admin';
+  @IsOptional() @IsIn(['active', 'suspended']) status?: 'active' | 'suspended';
 }
 
 class CreateBatchDto {
-  @IsOptional()
-  @IsUUID()
-  organizationId?: string;
-
-  @IsString()
-  @MinLength(2)
-  name!: string;
-
-  @IsString()
-  @MinLength(2)
-  code!: string;
-
-  @IsOptional()
-  @IsString()
-  description?: string;
+  @IsOptional() @IsUUID() organizationId?: string;
+  @IsString() @MinLength(2) name!: string;
+  @IsString() @MinLength(2) code!: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() institutionName?: string;
+  @IsOptional() @IsString() courseDegree?: string;
+  @IsOptional() @IsString() department?: string;
+  @IsOptional() @IsString() branch?: string;
+  @IsOptional() @IsString() semesterYear?: string;
+  @IsOptional() @IsString() academicSession?: string;
+  @IsOptional() @IsString() startsOn?: string;
+  @IsOptional() @IsString() endsOn?: string;
 }
 
 class UpdateBatchDto {
-  @IsOptional()
-  @IsString()
-  @MinLength(2)
-  name?: string;
-
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @IsOptional()
-  @IsIn(['active', 'archived'])
-  status?: 'active' | 'archived';
+  @IsOptional() @IsString() @MinLength(2) name?: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsIn(['active', 'archived']) status?: 'active' | 'archived';
+  @IsOptional() @IsString() institutionName?: string;
+  @IsOptional() @IsString() courseDegree?: string;
+  @IsOptional() @IsString() department?: string;
+  @IsOptional() @IsString() branch?: string;
+  @IsOptional() @IsString() semesterYear?: string;
+  @IsOptional() @IsString() academicSession?: string;
 }
 
 class AssignBatchMemberDto {
-  @IsUUID()
-  userId!: string;
-
-  @IsIn(['trainer', 'student'])
-  memberRole!: 'trainer' | 'student';
+  @IsUUID() userId!: string;
+  @IsIn(['trainer', 'student']) memberRole!: 'trainer' | 'student';
 }
 
 @Controller('org-admin')

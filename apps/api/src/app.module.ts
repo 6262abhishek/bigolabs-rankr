@@ -7,6 +7,7 @@ import { HealthController } from './health/health.controller';
 import { OrgAdminModule } from './org-admin/org-admin.module';
 import { OrganizationsModule } from './organizations/organizations.module';
 import { ProctoringModule } from './proctoring/proctoring.module';
+import { QuestionsModule } from './questions/questions.module';
 import { ResultsModule } from './results/results.module';
 import { SupabaseModule } from './supabase/supabase.module';
 
@@ -23,6 +24,7 @@ import { SupabaseModule } from './supabase/supabase.module';
     ExamsModule,
     ExecutionModule,
     ProctoringModule,
+    QuestionsModule,
     ResultsModule,
   ],
   controllers: [HealthController],
