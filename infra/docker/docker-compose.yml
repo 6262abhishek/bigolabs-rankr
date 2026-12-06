@@ -1,0 +1,66 @@
+# Local Infrastructure for BIGOLABS RANKR
+# Provides Redis (for BullMQ) and Judge0 (for isolated code execution sandboxes).
+# Database, Auth, Storage, and Realtime are managed by Supabase.
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: bigolabs-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  judge0-server:
+    image: judge0/judge0:1.13.1
+    container_name: bigolabs-judge0-server
+    ports:
+      - "2358:2358"
+    privileged: true
+    environment:
+      - REDIS_HOST=judge0-redis
+      - POSTGRES_HOST=judge0-db
+      - POSTGRES_DB=judge0
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=${JUDGE0_DB_PASSWORD:-judge0_local_dev_only}
+    depends_on:
+      - judge0-db
+      - judge0-redis
+    restart: unless-stopped
+
+  judge0-worker:
+    image: judge0/judge0:1.13.1
+    container_name: bigolabs-judge0-worker
+    command: ["./scripts/workers"]
+    privileged: true
+    environment:
+      - REDIS_HOST=judge0-redis
+      - POSTGRES_HOST=judge0-db
+      - POSTGRES_DB=judge0
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=${JUDGE0_DB_PASSWORD:-judge0_local_dev_only}
+    depends_on:
+      - judge0-server
+    restart: unless-stopped
+
+  judge0-db:
+    image: postgres:16-alpine
+    container_name: bigolabs-judge0-db
+    environment:
+      - POSTGRES_DB=judge0
+      - POSTGRES_USER=judge0
+      - POSTGRES_PASSWORD=${JUDGE0_DB_PASSWORD:-judge0_local_dev_only}
+    volumes:
+      - judge0_db_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  judge0-redis:
+    image: redis:7-alpine
+    container_name: bigolabs-judge0-redis
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  judge0_db_data:

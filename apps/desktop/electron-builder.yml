@@ -1,0 +1,19 @@
+appId: com.bigolabs.rankr.desktop
+productName: BIGOLABS RANKR
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+win:
+  target:
+    - nsis
+mac:
+  target:
+    - dmg
+  category: public.app-category.education
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Education
