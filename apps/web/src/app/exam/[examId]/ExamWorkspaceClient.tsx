@@ -16,6 +16,7 @@ import {
   Send,
 } from 'lucide-react';
 import { SUPPORTED_LANGUAGES, type SupportedLanguageId } from '@bigolabs/shared';
+import { getApiBaseUrl } from '@/lib/api';
 import { createClient } from '@/lib/supabase/client';
 
 interface VisibleTestCase {
@@ -202,7 +203,7 @@ export function ExamWorkspaceClient({
   const ensureSession = async () => {
     if (sessionId) return sessionId;
     const token = await getToken();
-    const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+    const baseUrl = getApiBaseUrl();
     const res = await fetch(`${baseUrl}/api/v1/exams/${exam.id}/sessions/start`, {
       method: 'POST',
       headers: {
@@ -221,7 +222,7 @@ export function ExamWorkspaceClient({
     if (!sessionId || !activeQuestion) return;
     try {
       const token = await getToken();
-      const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+      const baseUrl = getApiBaseUrl();
       await fetch(`${baseUrl}/api/v1/exams/sessions/${sessionId}/autosave`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -246,7 +247,7 @@ export function ExamWorkspaceClient({
     try {
       const sid = await ensureSession();
       const token = await getToken();
-      const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+      const baseUrl = getApiBaseUrl();
       const res = await fetch(`${baseUrl}/api/v1/execution/submit`, {
         method: 'POST',
         headers: {
@@ -287,7 +288,7 @@ export function ExamWorkspaceClient({
     try {
       const sid = await ensureSession();
       const token = await getToken();
-      const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+      const baseUrl = getApiBaseUrl();
       const res = await fetch(`${baseUrl}/api/v1/exams/sessions/${sid}/submit`, {
         method: 'POST',
         headers: {

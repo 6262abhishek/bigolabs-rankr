@@ -1,5 +1,17 @@
 import { createClient } from '@/lib/supabase/client';
 
+export function getApiBaseUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_API_URL ?? '').trim().replace(/\/$/, '');
+  if (typeof window !== 'undefined') {
+    const isLocalHost =
+      window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (!isLocalHost && (!configured || configured.includes('localhost') || configured.includes('127.0.0.1'))) {
+      return '';
+    }
+  }
+  return configured || 'http://localhost:4000';
+}
+
 export async function apiRequest<T>(
   path: string,
   options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown } = {},
@@ -11,7 +23,7 @@ export async function apiRequest<T>(
     throw new Error('Your session has expired. Please sign in again.');
   }
 
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+  const baseUrl = getApiBaseUrl();
   const res = await fetch(`${baseUrl}/api/v1${path}`, {
     method: options.method ?? 'GET',
     headers: {
@@ -38,7 +50,7 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   if (!token) {
     throw new Error('Your session has expired. Please sign in again.');
   }
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+  const baseUrl = getApiBaseUrl();
   const res = await fetch(`${baseUrl}/api/v1${path}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
@@ -61,7 +73,7 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
   if (!token) {
     throw new Error('Your session has expired. Please sign in again.');
   }
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+  const baseUrl = getApiBaseUrl();
   const res = await fetch(`${baseUrl}/api/v1${path}`, {
     headers: { Authorization: `Bearer ${token}` },
   });

@@ -2,6 +2,18 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@bigolabs/shared'],
+  serverExternalPackages: [
+    '@nestjs/core',
+    '@nestjs/common',
+    '@nestjs/platform-express',
+    'exceljs',
+    'pdfkit',
+    'jszip',
+    'qrcode',
+  ],
+  outputFileTracingIncludes: {
+    '/api/v1/**': ['../api/dist/**/*'],
+  },
 };
 
 export default nextConfig;

@@ -18,7 +18,7 @@ export default async function VerifyCertificatePage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+  const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').trim().replace(/\/$/, '');
 
   let cert: VerifyPayload | null = null;
   try {
