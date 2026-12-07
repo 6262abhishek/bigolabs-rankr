@@ -9,6 +9,7 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@bigolabs/api": "*",
     "@bigolabs/shared": "*",
     "@monaco-editor/react": "^4.7.0",
     "@supabase/ssr": "^0.12.7",

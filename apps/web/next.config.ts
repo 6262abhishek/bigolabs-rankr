@@ -3,6 +3,7 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   transpilePackages: ['@bigolabs/shared'],
   serverExternalPackages: [
+    '@bigolabs/api',
     '@nestjs/core',
     '@nestjs/common',
     '@nestjs/platform-express',
