@@ -24,7 +24,7 @@ export default async function OrgAdminDashboardPage() {
 
   const orgId = myMembership?.organization_id ?? null;
 
-  const [{ data: members }, { data: studentProfiles }, { data: trainerProfiles }, { data: batches }, { data: exams }, { data: results }, { data: settings }] =
+  const [{ data: members }, { data: studentProfiles }, { data: trainerProfiles }, { data: batches }, { data: exams }, { data: results }, { data: settings }, { data: certificates }] =
     await Promise.all([
       orgId
         ? supabase
@@ -51,6 +51,9 @@ export default async function OrgAdminDashboardPage() {
       orgId
         ? supabase.from('organization_settings').select('*').eq('organization_id', orgId).maybeSingle()
         : Promise.resolve({ data: null }),
+      orgId
+        ? supabase.from('certificates').select('id, certificate_code, status, grade, issued_at, exams(title), profiles!certificates_user_id_fkey(full_name, email)').eq('organization_id', orgId).order('issued_at', { ascending: false }).limit(100)
+        : Promise.resolve({ data: [] }),
     ]);
 
   const studentMap = new Map((studentProfiles ?? []).map((sp) => [sp.user_id, sp]));
@@ -116,6 +119,7 @@ export default async function OrgAdminDashboardPage() {
       initialExams={exams ?? []}
       initialResults={(results ?? []) as never}
       initialSettings={settings}
+      initialCertificates={(certificates ?? []) as never}
     />
   );
 }

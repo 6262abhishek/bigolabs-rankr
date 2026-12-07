@@ -7,6 +7,11 @@ import {
 import type { Database } from '@bigolabs/shared';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { SupabaseService } from '../supabase/supabase.service';
+import {
+  generateDriverCode,
+  generateStarterCode,
+  type FunctionSignature,
+} from './code-templates';
 
 export interface TestCaseInput {
   inputData: string;
@@ -46,6 +51,7 @@ export class QuestionsService {
       language?: string;
       topic?: string;
       marks?: string;
+      executionMode?: string;
       sort?: 'newest' | 'oldest' | 'difficulty';
       includeArchived?: string;
     },
@@ -69,6 +75,9 @@ export class QuestionsService {
     }
     if (filters.marks && !Number.isNaN(Number(filters.marks))) {
       query = query.eq('default_marks', Number(filters.marks));
+    }
+    if (filters.executionMode && filters.executionMode !== 'all') {
+      query = query.eq('execution_mode', filters.executionMode);
     }
 
     const ascending = filters.sort === 'oldest';
@@ -108,6 +117,10 @@ export class QuestionsService {
       constraintsText?: string;
       sampleExplanation?: string;
       difficulty: 'easy' | 'medium' | 'hard';
+      executionMode?: 'FUNCTION_BASED' | 'STANDARD_INPUT_OUTPUT';
+      functionSignature?: FunctionSignature;
+      starterCode?: Record<string, string>;
+      driverCode?: Record<string, string>;
       allowedLanguages?: string[];
       tags?: string[];
       companyName?: string;
@@ -128,6 +141,23 @@ export class QuestionsService {
       payload.defaultMarks ??
       (payload.difficulty === 'easy' ? 20 : payload.difficulty === 'medium' ? 30 : 50);
 
+    const executionMode = payload.executionMode ?? 'STANDARD_INPUT_OUTPUT';
+    if (executionMode === 'FUNCTION_BASED' && !payload.functionSignature && !payload.starterCode) {
+      throw new BadRequestException('functionSignature or starterCode is required for FUNCTION_BASED questions');
+    }
+
+    const starterCode =
+      payload.starterCode ??
+      (executionMode === 'FUNCTION_BASED' && payload.functionSignature
+        ? generateStarterCode(payload.functionSignature)
+        : {});
+
+    const driverCode =
+      payload.driverCode ??
+      (executionMode === 'FUNCTION_BASED' && payload.functionSignature
+        ? generateDriverCode(payload.functionSignature)
+        : {});
+
     const { data: q, error: qErr } = await admin
       .from('questions')
       .insert({
@@ -136,6 +166,7 @@ export class QuestionsService {
         title: payload.title.trim(),
         slug,
         difficulty: payload.difficulty,
+        execution_mode: executionMode,
         default_marks: defaultMarks,
         tags: payload.tags ?? [],
         allowed_languages: payload.allowedLanguages ?? ['c', 'cpp', 'java', 'python', 'javascript'],
@@ -159,10 +190,21 @@ export class QuestionsService {
       output_format: payload.outputFormat ?? '',
       constraints_text: payload.constraintsText ?? '',
       sample_explanation: payload.sampleExplanation ?? null,
+      starter_code: starterCode as never,
+      function_signature: (payload.functionSignature ?? null) as never,
       time_limit_ms: payload.timeLimitMs ?? 2000,
       memory_limit_kb: payload.memoryLimitKb ?? 262144,
       created_by: user.id,
     });
+
+    if (executionMode === 'FUNCTION_BASED' || Object.keys(driverCode).length > 0) {
+      await admin.from('question_execution_configs').upsert({
+        question_id: q.id,
+        organization_id: orgId,
+        function_signature: (payload.functionSignature ?? null) as never,
+        driver_code: driverCode as never,
+      });
+    }
 
     const casesToInsert: Array<Database['public']['Tables']['test_cases']['Insert']> = [];
     let idx = 0;

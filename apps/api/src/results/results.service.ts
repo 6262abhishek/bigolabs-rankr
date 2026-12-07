@@ -16,7 +16,7 @@ export class ResultsService {
     const admin = this.supabase.getAdminClient();
     const { data: exam } = await admin
       .from('exams')
-      .select('id, organization_id, title, total_marks, results_published')
+      .select('id, organization_id, title, total_marks, results_published, certificate_min_percentage')
       .eq('id', examId)
       .single();
 
@@ -225,7 +225,18 @@ export class ResultsService {
         );
       }
 
-      if (candidate.percentage >= 50) {
+      const minPct = Number(exam.certificate_min_percentage ?? 50);
+      if (candidate.percentage >= minPct) {
+        const grade =
+          candidate.percentage >= 90
+            ? 'A+'
+            : candidate.percentage >= 80
+              ? 'A'
+              : candidate.percentage >= 70
+                ? 'B+'
+                : candidate.percentage >= 60
+                  ? 'B'
+                  : 'C';
         const certCode = `RANKR-${randomBytes(4).toString('hex').toUpperCase()}`;
         await admin.from('certificates').upsert(
           {
@@ -234,6 +245,8 @@ export class ResultsService {
             user_id: candidate.userId,
             exam_id: examId,
             certificate_code: certCode,
+            grade,
+            status: 'active',
           },
           { onConflict: 'result_id' },
         );

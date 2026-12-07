@@ -23,6 +23,7 @@ import type { Database } from '@bigolabs/shared';
 import { DashboardShell, type NavItem } from '@/components/DashboardShell';
 import { ProfileSettingsCard } from '@/components/ProfileSettingsCard';
 import { StatCard } from '@/components/StatCard';
+import { apiDownload } from '@/lib/api';
 import { createClient } from '@/lib/supabase/client';
 
 type Exam = Database['public']['Tables']['exams']['Row'];
@@ -302,13 +303,29 @@ export function StudentDashboardClient({
                   <div className="font-semibold">{c.exams?.title ?? 'Certificate'}</div>
                   <div className="font-mono text-xs text-slate-500">Code: {c.certificate_code} • Issued: {new Date(c.issued_at).toLocaleDateString()}</div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCert(c)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-                >
-                  <Award className="h-3.5 w-3.5" /> View Certificate
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCert(c)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    <Award className="h-3.5 w-3.5" /> View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => apiDownload(`/certificates/${c.id}/pdf`, `${c.certificate_code}.pdf`)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download PDF
+                  </button>
+                  <Link
+                    href={`/verify/${c.certificate_code}`}
+                    target="_blank"
+                    className="rounded-xl border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-300"
+                  >
+                    Verify
+                  </Link>
+                </div>
               </div>
             ))}
           </div>

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -6,14 +7,20 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsIn,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -25,6 +32,12 @@ import { SYSTEM_ROLES } from '@bigolabs/shared';
 import { CurrentUser, type AuthenticatedUser } from '../auth/current-user.decorator';
 import { Roles, RolesGuard } from '../auth/roles.guard';
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
+import type { FunctionSignature } from './code-templates';
+import {
+  QuestionsImportService,
+  type ImportValidationError,
+  type ParsedImportQuestion,
+} from './questions-import.service';
 import { QuestionsService } from './questions.service';
 
 class TestCaseDto {
@@ -42,6 +55,10 @@ class CreateQuestionDto {
   @IsOptional() @IsString() constraintsText?: string;
   @IsOptional() @IsString() sampleExplanation?: string;
   @IsIn(['easy', 'medium', 'hard']) difficulty!: 'easy' | 'medium' | 'hard';
+  @IsOptional() @IsIn(['FUNCTION_BASED', 'STANDARD_INPUT_OUTPUT']) executionMode?: 'FUNCTION_BASED' | 'STANDARD_INPUT_OUTPUT';
+  @IsOptional() @IsObject() functionSignature?: FunctionSignature;
+  @IsOptional() @IsObject() starterCode?: Record<string, string>;
+  @IsOptional() @IsObject() driverCode?: Record<string, string>;
   @IsOptional() @IsArray() @IsString({ each: true }) allowedLanguages?: string[];
   @IsOptional() @IsArray() @IsString({ each: true }) tags?: string[];
   @IsOptional() @IsString() companyName?: string;
@@ -70,7 +87,71 @@ class UpdateQuestionDto {
 @UseGuards(SupabaseAuthGuard, RolesGuard)
 @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
 export class QuestionsController {
-  constructor(private readonly questionsService: QuestionsService) {}
+  constructor(
+    private readonly questionsService: QuestionsService,
+    private readonly importService: QuestionsImportService,
+  ) {}
+
+  @Get('import/template/:format')
+  async downloadTemplate(
+    @Param('format') format: string,
+    @Res() res: Response,
+  ) {
+    if (!['xlsx', 'csv', 'json', 'zip'].includes(format)) {
+      throw new BadRequestException('Unsupported template format');
+    }
+    const tpl = await this.importService.generateTemplate(format as 'xlsx' | 'csv' | 'json' | 'zip');
+    res.setHeader('Content-Type', tpl.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${tpl.fileName}"`);
+    res.send(tpl.buffer);
+  }
+
+  @Get('import/history')
+  listImportHistory(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('organizationId') organizationId?: string,
+  ) {
+    return this.importService.listImportHistory(user, organizationId);
+  }
+
+  @Post('import/preview')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
+  previewImport(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file?: Express.Multer.File,
+    @Query('organizationId') organizationId?: string,
+  ) {
+    if (!file) throw new BadRequestException('Import file is required');
+    return this.importService.previewImport(user, file, organizationId);
+  }
+
+  @Post('import/commit')
+  commitImport(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body()
+    body: {
+      organizationId?: string;
+      fileName: string;
+      fileFormat: string;
+      totalCount: number;
+      validQuestions: ParsedImportQuestion[];
+      invalidRows: ImportValidationError[];
+    },
+  ) {
+    return this.importService.commitImport(user, body);
+  }
+
+  @Post('import/upload')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
+  async uploadAndCommit(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file?: Express.Multer.File,
+    @Query('organizationId') organizationId?: string,
+  ) {
+    if (!file) throw new BadRequestException('Import file is required');
+    const preview = await this.importService.previewImport(user, file, organizationId);
+    return this.importService.commitImport(user, preview);
+  }
 
   @Get()
   list(
@@ -82,6 +163,7 @@ export class QuestionsController {
     @Query('language') language?: string,
     @Query('topic') topic?: string,
     @Query('marks') marks?: string,
+    @Query('executionMode') executionMode?: string,
     @Query('sort') sort?: 'newest' | 'oldest' | 'difficulty',
     @Query('includeArchived') includeArchived?: string,
   ) {
@@ -93,6 +175,7 @@ export class QuestionsController {
       language,
       topic,
       marks,
+      executionMode,
       sort,
       includeArchived,
     });

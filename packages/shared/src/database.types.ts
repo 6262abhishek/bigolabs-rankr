@@ -292,10 +292,15 @@ export type Database = {
         Row: {
           certificate_code: string
           exam_id: string
+          grade: string | null
           id: string
           issued_at: string
           organization_id: string
           result_id: string
+          revocation_reason: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          status: string
           storage_path: string | null
           user_id: string
         }
@@ -303,20 +308,30 @@ export type Database = {
         Insert: {
           certificate_code: string
           exam_id: string
+          grade?: string | null
           id?: string
           issued_at?: string
           organization_id: string
           result_id: string
+          revocation_reason?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          status?: string
           storage_path?: string | null
           user_id: string
         }
         Update: {
           certificate_code?: string
           exam_id?: string
+          grade?: string | null
           id?: string
           issued_at?: string
           organization_id?: string
           result_id?: string
+          revocation_reason?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          status?: string
           storage_path?: string | null
           user_id?: string
         }
@@ -340,6 +355,13 @@ export type Database = {
             columns: ["result_id"]
             isOneToOne: true
             referencedRelation: "results"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "certificates_revoked_by_fkey"
+            columns: ["revoked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -827,6 +849,7 @@ export type Database = {
         Row: {
           allowed_languages: string[]
           auto_submit_on_timeout: boolean
+          certificate_min_percentage: number
           course_degree: string | null
           created_at: string
           created_by: string | null
@@ -852,6 +875,7 @@ export type Database = {
         Insert: {
           allowed_languages?: string[]
           auto_submit_on_timeout?: boolean
+          certificate_min_percentage?: number
           course_degree?: string | null
           created_at?: string
           created_by?: string | null
@@ -876,6 +900,7 @@ export type Database = {
         Update: {
           allowed_languages?: string[]
           auto_submit_on_timeout?: boolean
+          certificate_min_percentage?: number
           course_degree?: string | null
           created_at?: string
           created_by?: string | null
@@ -1556,11 +1581,116 @@ export type Database = {
         }
         Relationships: []
       }
+      question_execution_configs: {
+        Row: {
+          compile_config: NonNullable<Json>
+          created_at: string
+          driver_code: NonNullable<Json>
+          function_signature: Json | null
+          organization_id: string
+          question_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          compile_config?: NonNullable<Json>
+          created_at?: string
+          driver_code?: NonNullable<Json>
+          function_signature?: Json | null
+          organization_id: string
+          question_id: string
+          updated_at?: string
+        }
+        Update: {
+          compile_config?: NonNullable<Json>
+          created_at?: string
+          driver_code?: NonNullable<Json>
+          function_signature?: Json | null
+          organization_id?: string
+          question_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_execution_configs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "question_execution_configs_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: true
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      question_imports: {
+        Row: {
+          created_at: string
+          created_by: string
+          error_report: NonNullable<Json>
+          failed_count: number
+          file_format: string
+          file_name: string
+          id: string
+          organization_id: string
+          status: string
+          success_count: number
+          total_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          error_report?: NonNullable<Json>
+          failed_count?: number
+          file_format: string
+          file_name: string
+          id?: string
+          organization_id: string
+          status?: string
+          success_count?: number
+          total_count?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          error_report?: NonNullable<Json>
+          failed_count?: number
+          file_format?: string
+          file_name?: string
+          id?: string
+          organization_id?: string
+          status?: string
+          success_count?: number
+          total_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_imports_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "question_imports_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       question_versions: {
         Row: {
           constraints_text: string
           created_at: string
           created_by: string | null
+          function_signature: Json | null
           id: string
           input_format: string
           memory_limit_kb: number
@@ -1577,6 +1707,7 @@ export type Database = {
           constraints_text?: string
           created_at?: string
           created_by?: string | null
+          function_signature?: Json | null
           id?: string
           input_format?: string
           memory_limit_kb?: number
@@ -1592,6 +1723,7 @@ export type Database = {
           constraints_text?: string
           created_at?: string
           created_by?: string | null
+          function_signature?: Json | null
           id?: string
           input_format?: string
           memory_limit_kb?: number
@@ -1628,6 +1760,7 @@ export type Database = {
           created_by: string | null
           default_marks: number
           difficulty: string
+          execution_mode: string
           id: string
           is_archived: boolean
           is_published: boolean
@@ -1647,6 +1780,7 @@ export type Database = {
           created_by?: string | null
           default_marks?: number
           difficulty: string
+          execution_mode?: string
           id?: string
           is_archived?: boolean
           is_published?: boolean
@@ -1665,6 +1799,7 @@ export type Database = {
           created_by?: string | null
           default_marks?: number
           difficulty?: string
+          execution_mode?: string
           id?: string
           is_archived?: boolean
           is_published?: boolean

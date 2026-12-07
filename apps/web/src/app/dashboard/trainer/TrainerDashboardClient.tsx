@@ -12,6 +12,7 @@ import {
   CheckSquare,
   Code2,
   Copy,
+  Download,
   Edit3,
   Eye,
   GraduationCap,
@@ -20,7 +21,9 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
+  Upload,
   User,
   Users,
 } from 'lucide-react';
@@ -28,7 +31,7 @@ import type { Database } from '@bigolabs/shared';
 import { DashboardShell, type NavItem } from '@/components/DashboardShell';
 import { ProfileSettingsCard } from '@/components/ProfileSettingsCard';
 import { StatCard } from '@/components/StatCard';
-import { apiRequest } from '@/lib/api';
+import { apiDownload, apiRequest, apiUpload } from '@/lib/api';
 
 type QuestionRow = Database['public']['Tables']['questions']['Row'] & {
   question_versions?: Database['public']['Tables']['question_versions']['Row'][];
@@ -98,6 +101,7 @@ const VALID_TABS = [
   'batches',
   'students',
   'question-bank',
+  'bulk-import',
   'create-exam',
   'scheduled-exams',
   'assign-exam',
@@ -158,6 +162,7 @@ export function TrainerDashboardClient({
   const [qbDifficulty, setQbDifficulty] = useState('all');
   const [qbCompany, setQbCompany] = useState('all');
   const [qbLanguage, setQbLanguage] = useState('all');
+  const [qbExecutionMode, setQbExecutionMode] = useState('all');
   const [qbTopic, setQbTopic] = useState('');
   const [qbSort, setQbSort] = useState<'newest' | 'oldest' | 'difficulty'>('newest');
   const [qbIncludeArchived, setQbIncludeArchived] = useState(false);
@@ -169,7 +174,38 @@ export function TrainerDashboardClient({
   // Add Question form
   const [qTitle, setQTitle] = useState('');
   const [qDifficulty, setQDifficulty] = useState<'easy' | 'medium' | 'hard'>('easy');
+  const [qExecutionMode, setQExecutionMode] = useState<'STANDARD_INPUT_OUTPUT' | 'FUNCTION_BASED'>('STANDARD_INPUT_OUTPUT');
+  const [qFnName, setQFnName] = useState('solve');
+  const [qFnReturnType, setQFnReturnType] = useState<'int' | 'double' | 'bool' | 'string' | 'int[]' | 'string[]' | 'int[][]' | 'void'>('int');
+  const [qFnParams, setQFnParams] = useState<Array<{ name: string; type: 'int' | 'double' | 'bool' | 'string' | 'int[]' | 'string[]' | 'int[][]' }>>([
+    { name: 'nums', type: 'int[]' },
+  ]);
+  const [aiNotes, setAiNotes] = useState<string[]>([]);
   const [qMarks, setQMarks] = useState(20);
+
+  // Bulk Import state
+  const [importPreview, setImportPreview] = useState<{
+    organizationId: string;
+    fileName: string;
+    fileFormat: string;
+    totalCount: number;
+    validCount: number;
+    invalidCount: number;
+    validQuestions: unknown[];
+    invalidRows: Array<{ rowNumber: number; title: string; errors: string[] }>;
+  } | null>(null);
+  const [importHistory, setImportHistory] = useState<Array<{
+    id: string;
+    file_name: string;
+    file_format: string;
+    status: string;
+    total_count: number;
+    success_count: number;
+    failed_count: number;
+    created_at: string;
+    profiles?: { full_name?: string; email?: string } | null;
+  }>>([]);
+  const [importBusy, setImportBusy] = useState(false);
   const [qStatement, setQStatement] = useState('');
   const [qInputFormat, setQInputFormat] = useState('');
   const [qOutputFormat, setQOutputFormat] = useState('');
@@ -236,6 +272,7 @@ export function TrainerDashboardClient({
     { id: 'batches', label: 'My Batches', icon: <CheckSquare className="h-4 w-4" />, badge: initialBatches.length },
     { id: 'students', label: 'Students', icon: <GraduationCap className="h-4 w-4" />, badge: initialStudents.length },
     { id: 'question-bank', label: 'Question Bank', icon: <BookOpen className="h-4 w-4" />, badge: questions.filter((q) => !q.is_archived).length },
+    { id: 'bulk-import', label: 'Bulk Import', icon: <Upload className="h-4 w-4" /> },
     { id: 'create-exam', label: 'Create Exam', icon: <PlusCircle className="h-4 w-4" /> },
     { id: 'scheduled-exams', label: 'Scheduled Exams', icon: <CalendarClock className="h-4 w-4" />, badge: exams.length },
     { id: 'assign-exam', label: 'Assign Exam', icon: <Users className="h-4 w-4" /> },
@@ -264,6 +301,7 @@ export function TrainerDashboardClient({
     const list = questions.filter((q) => {
       if (!qbIncludeArchived && q.is_archived) return false;
       if (qbDifficulty !== 'all' && q.difficulty !== qbDifficulty) return false;
+      if (qbExecutionMode !== 'all' && (q.execution_mode ?? 'STANDARD_INPUT_OUTPUT') !== qbExecutionMode) return false;
       if (qbCompany !== 'all' && !(q.company_name ?? '').toLowerCase().includes(qbCompany.toLowerCase())) return false;
       if (qbLanguage !== 'all' && !(q.allowed_languages ?? []).includes(qbLanguage)) return false;
       if (topicLower && !(q.tags ?? []).some((t) => t.toLowerCase().includes(topicLower))) return false;
@@ -286,11 +324,61 @@ export function TrainerDashboardClient({
       return [...list].sort((a, b) => (rank[a.difficulty] ?? 9) - (rank[b.difficulty] ?? 9));
     }
     return [...list].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [questions, qbSearch, qbDifficulty, qbCompany, qbLanguage, qbTopic, qbSort, qbIncludeArchived]);
+  }, [questions, qbSearch, qbDifficulty, qbExecutionMode, qbCompany, qbLanguage, qbTopic, qbSort, qbIncludeArchived]);
 
   const pageSize = 8;
   const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / pageSize));
   const pagedQuestions = filteredQuestions.slice((qbPage - 1) * pageSize, qbPage * pageSize);
+
+  const loadImportHistory = async () => {
+    try {
+      const rows = await apiRequest<typeof importHistory>('/questions/import/history');
+      setImportHistory(rows);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (activeSection === 'bulk-import') void loadImportHistory();
+  }, [activeSection]);
+
+  const handleAiAssist = async () => {
+    if (!qTitle.trim() || !qStatement.trim()) {
+      setStatusMsg({ type: 'error', text: 'Enter a title and problem statement first for AI Assist.' });
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiRequest<{
+        formattedStatement: string;
+        suggestedTopics: string[];
+        suggestedDifficulty: 'easy' | 'medium' | 'hard';
+        qualityNotes: string[];
+      }>('/ai/assist-question', {
+        method: 'POST',
+        body: {
+          organizationId: organizationId ?? undefined,
+          title: qTitle,
+          problemStatement: qStatement,
+          functionSignature:
+            qExecutionMode === 'FUNCTION_BASED'
+              ? { functionName: qFnName, returnType: qFnReturnType, parameters: qFnParams }
+              : undefined,
+        },
+      });
+      setQStatement(res.formattedStatement);
+      setQTopics(res.suggestedTopics.join(', '));
+      setQDifficulty(res.suggestedDifficulty);
+      setQMarks(res.suggestedDifficulty === 'easy' ? 20 : res.suggestedDifficulty === 'medium' ? 30 : 50);
+      setAiNotes(res.qualityNotes ?? []);
+      setStatusMsg({ type: 'success', text: 'AI suggestions applied. Please review before saving.' });
+    } catch (err) {
+      setStatusMsg({ type: 'error', text: err instanceof Error ? err.message : 'AI Assist failed' });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -308,6 +396,11 @@ export function TrainerDashboardClient({
           constraintsText: qConstraints || undefined,
           sampleExplanation: qExplanation || undefined,
           difficulty: qDifficulty,
+          executionMode: qExecutionMode,
+          functionSignature:
+            qExecutionMode === 'FUNCTION_BASED'
+              ? { functionName: qFnName, returnType: qFnReturnType, parameters: qFnParams }
+              : undefined,
           defaultMarks: qMarks,
           allowedLanguages: qLanguages,
           tags: qTopics
@@ -718,7 +811,54 @@ export function TrainerDashboardClient({
                     onChange={(e) => setQMarks(Number(e.target.value))}
                     className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
                   />
+                  <select
+                    value={qExecutionMode}
+                    onChange={(e) => setQExecutionMode(e.target.value as 'STANDARD_INPUT_OUTPUT' | 'FUNCTION_BASED')}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    <option value="STANDARD_INPUT_OUTPUT">Standard I/O</option>
+                    <option value="FUNCTION_BASED">Function-Based (LeetCode)</option>
+                  </select>
                 </div>
+
+                {qExecutionMode === 'FUNCTION_BASED' && (
+                  <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+                    <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">Function Signature Builder (auto-generates C++, Java, Python, JS, C starter &amp; driver code)</div>
+                    <div className="grid gap-3 md:grid-cols-3">
+                      <input type="text" placeholder="Function Name (e.g. twoSum)" value={qFnName} onChange={(e) => setQFnName(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950" />
+                      <select value={qFnReturnType} onChange={(e) => setQFnReturnType(e.target.value as typeof qFnReturnType)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950">
+                        {['int', 'double', 'bool', 'string', 'int[]', 'string[]', 'int[][]', 'void'].map((t) => <option key={t} value={t}>Return: {t}</option>)}
+                      </select>
+                      <button type="button" onClick={() => setQFnParams((p) => [...p, { name: `arg${p.length + 1}`, type: 'int' }])} className="rounded-xl border border-indigo-300 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:text-indigo-300">+ Add Parameter</button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {qFnParams.map((param, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950">
+                          <input type="text" value={param.name} onChange={(e) => setQFnParams((p) => p.map((x, i) => i === idx ? { ...x, name: e.target.value } : x))} className="w-24 rounded border border-slate-200 px-2 py-0.5 dark:border-slate-700 dark:bg-slate-900" />
+                          <select value={param.type} onChange={(e) => setQFnParams((p) => p.map((x, i) => i === idx ? { ...x, type: e.target.value as typeof param.type } : x))} className="rounded border border-slate-200 px-1.5 py-0.5 dark:border-slate-700 dark:bg-slate-900">
+                            {['int', 'double', 'bool', 'string', 'int[]', 'string[]', 'int[][]'].map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                          {qFnParams.length > 1 && (
+                            <button type="button" onClick={() => setQFnParams((p) => p.filter((_, i) => i !== idx))} className="px-1 text-red-500">×</button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-500">Problem Details</span>
+                  <button type="button" disabled={busy} onClick={handleAiAssist} className="inline-flex items-center gap-1.5 rounded-lg border border-purple-300 bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-300">
+                    <Sparkles className="h-3.5 w-3.5" /> AI Assist (Topics, Difficulty &amp; Review)
+                  </button>
+                </div>
+                {aiNotes.length > 0 && (
+                  <div className="rounded-xl border border-purple-200 bg-purple-50/40 p-3 text-xs text-purple-800 dark:border-purple-900 dark:bg-purple-950/30 dark:text-purple-200">
+                    <div className="font-semibold">AI Quality Review:</div>
+                    <ul className="mt-1 list-disc pl-4">{aiNotes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+                  </div>
+                )}
 
                 <textarea
                   required
@@ -834,6 +974,11 @@ export function TrainerDashboardClient({
                 <option value="all">All Languages</option>
                 {LANGUAGE_OPTIONS.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
               </select>
+              <select value={qbExecutionMode} onChange={(e) => { setQbExecutionMode(e.target.value); setQbPage(1); }} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+                <option value="all">All Execution Modes</option>
+                <option value="FUNCTION_BASED">Function-Based</option>
+                <option value="STANDARD_INPUT_OUTPUT">Standard I/O</option>
+              </select>
               <select value={qbSort} onChange={(e) => setQbSort(e.target.value as 'newest' | 'oldest' | 'difficulty')} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">
                 <option value="newest">Sort: Newest</option>
                 <option value="oldest">Sort: Oldest</option>
@@ -933,6 +1078,143 @@ export function TrainerDashboardClient({
                 <span>Page {qbPage} / {totalPages}</span>
                 <button type="button" disabled={qbPage >= totalPages} onClick={() => setQbPage((p) => p + 1)} className="rounded-lg border border-slate-300 px-2.5 py-1 disabled:opacity-40 dark:border-slate-700">Next</button>
               </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {activeSection === 'bulk-import' && (
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+            <h2 className="text-base font-bold">Bulk Question Import (XLSX, CSV, JSON, ZIP)</h2>
+            <p className="mt-1 text-xs text-slate-500">Download a template, upload your file to validate &amp; preview, and commit valid questions with partial import support.</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {(['xlsx', 'csv', 'json', 'zip'] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  onClick={() => apiDownload(`/questions/import/template/${fmt}`, `bigolabs-questions-template.${fmt}`)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-semibold uppercase hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5" /> {fmt} Template
+                </button>
+              ))}
+            </div>
+            <div className="mt-4">
+              <input
+                type="file"
+                accept=".xlsx,.csv,.json,.zip"
+                disabled={importBusy}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setImportBusy(true);
+                  setStatusMsg(null);
+                  try {
+                    const fd = new FormData();
+                    fd.append('file', file);
+                    const preview = await apiUpload<NonNullable<typeof importPreview>>(
+                      `/questions/import/preview${organizationId ? `?organizationId=${organizationId}` : ''}`,
+                      fd,
+                    );
+                    setImportPreview(preview);
+                  } catch (err) {
+                    setStatusMsg({ type: 'error', text: err instanceof Error ? err.message : 'Preview failed' });
+                  } finally {
+                    setImportBusy(false);
+                  }
+                }}
+                className="block w-full text-xs file:mr-4 file:rounded-xl file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-blue-700"
+              />
+            </div>
+
+            {importPreview && (
+              <div className="mt-5 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <strong>{importPreview.fileName}</strong> • Total: {importPreview.totalCount} • Valid:{' '}
+                    <span className="font-bold text-emerald-600">{importPreview.validCount}</span> • Invalid:{' '}
+                    <span className="font-bold text-red-600">{importPreview.invalidCount}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    {importPreview.invalidCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([JSON.stringify(importPreview.invalidRows, null, 2)], { type: 'application/json' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `import-errors-${Date.now()}.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="rounded-lg border border-red-300 px-3 py-1.5 font-semibold text-red-600 dark:border-red-800"
+                      >
+                        Download Error Report
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={importBusy || importPreview.validCount === 0}
+                      onClick={async () => {
+                        setImportBusy(true);
+                        try {
+                          const res = await apiRequest<{ status: string; successCount: number; failedCount: number }>(
+                            '/questions/import/commit',
+                            { method: 'POST', body: importPreview },
+                          );
+                          setStatusMsg({
+                            type: 'success',
+                            text: `Import ${res.status}: ${res.successCount} imported, ${res.failedCount} skipped.`,
+                          });
+                          setImportPreview(null);
+                          await refreshQuestions();
+                          await loadImportHistory();
+                        } catch (err) {
+                          setStatusMsg({ type: 'error', text: err instanceof Error ? err.message : 'Commit failed' });
+                        } finally {
+                          setImportBusy(false);
+                        }
+                      }}
+                      className="rounded-lg bg-blue-600 px-4 py-1.5 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {importBusy ? 'Importing...' : `Import ${importPreview.validCount} Valid Question(s)`}
+                    </button>
+                  </div>
+                </div>
+                {importPreview.invalidRows.length > 0 && (
+                  <div className="max-h-40 space-y-1 overflow-y-auto text-red-600 dark:text-red-400">
+                    {importPreview.invalidRows.map((err, i) => (
+                      <div key={i}>Row {err.rowNumber} ({err.title}): {err.errors.join('; ')}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+            <h3 className="text-base font-bold">Import History ({importHistory.length})</h3>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
+                  <tr><th className="py-2 pr-3">File</th><th className="py-2 pr-3">Format</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Success / Failed</th><th className="py-2">Date</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {importHistory.length === 0 ? (
+                    <tr><td colSpan={5} className="py-4 text-center text-slate-500">No bulk imports yet.</td></tr>
+                  ) : importHistory.map((h) => (
+                    <tr key={h.id}>
+                      <td className="py-2.5 pr-3 font-medium">{h.file_name}</td>
+                      <td className="py-2.5 pr-3 uppercase">{h.file_format}</td>
+                      <td className="py-2.5 pr-3 capitalize">{h.status}</td>
+                      <td className="py-2.5 pr-3">{h.success_count} / {h.failed_count} (of {h.total_count})</td>
+                      <td className="py-2.5 text-slate-500">{new Date(h.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
         </div>
@@ -1131,8 +1413,22 @@ export function TrainerDashboardClient({
                     {ex.duration_minutes} mins • {ex.total_marks} marks • {new Date(ex.starts_at).toLocaleDateString()} – {new Date(ex.ends_at).toLocaleDateString()}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">{ex.status}</span>
+                  <button
+                    type="button"
+                    onClick={() => apiDownload(`/reports/exams/${ex.id}/export?format=xlsx`, `exam-report-${ex.id.slice(0, 8)}.xlsx`)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    Export XLSX
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => apiDownload(`/reports/exams/${ex.id}/export?format=pdf`, `exam-report-${ex.id.slice(0, 8)}.pdf`)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                  >
+                    Export PDF
+                  </button>
                   <button
                     type="button"
                     onClick={() => { setAssignExamId(ex.id); setActiveSection('assign-exam'); }}

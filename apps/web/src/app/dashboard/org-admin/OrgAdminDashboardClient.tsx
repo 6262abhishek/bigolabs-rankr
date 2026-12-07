@@ -6,6 +6,8 @@ import {
   BarChart3,
   Building2,
   ClipboardList,
+  Download,
+  FileSpreadsheet,
   GraduationCap,
   Layers,
   Link2,
@@ -19,7 +21,7 @@ import {
 import { DashboardShell, type NavItem } from '@/components/DashboardShell';
 import { DataTablePagination } from '@/components/DataTablePagination';
 import { StatCard } from '@/components/StatCard';
-import { apiRequest } from '@/lib/api';
+import { apiDownload, apiRequest } from '@/lib/api';
 
 const EXPERTISE_DOMAINS = [
   'Java Development',
@@ -105,6 +107,8 @@ const VALID_TABS = [
   'assignments',
   'examinations',
   'results',
+  'reports',
+  'certificates',
   'analytics',
   'settings',
 ];
@@ -117,6 +121,7 @@ export function OrgAdminDashboardClient({
   initialExams,
   initialResults,
   initialSettings,
+  initialCertificates = [],
 }: {
   userEmail: string;
   organizationId: string | null;
@@ -125,6 +130,7 @@ export function OrgAdminDashboardClient({
   initialExams: Array<{ id: string; title: string; duration_minutes: number; total_marks: number; status: string; results_published: boolean }>;
   initialResults: Array<{ id: string; total_score: number; max_score: number; percentage: number; status: string; exams: { title?: string } | null; profiles: { full_name?: string; email?: string } | null }>;
   initialSettings: { default_proctoring_enabled?: boolean; default_exam_duration_minutes?: number; require_desktop_app?: boolean; allow_trainer_publish_results?: boolean } | null;
+  initialCertificates?: Array<{ id: string; certificate_code: string; status: string; grade: string | null; issued_at: string; exams: { title?: string } | null; profiles: { full_name?: string; email?: string } | null }>;
 }) {
   const [activeSection, setActiveSection] = useState('overview');
   const [members, setMembers] = useState<OrgMemberItem[]>(initialMembers);
@@ -137,6 +143,15 @@ export function OrgAdminDashboardClient({
   const [statusFilter, setStatusFilter] = useState('all');
   const [memberPage, setMemberPage] = useState(1);
   const [batchSearch, setBatchSearch] = useState('');
+
+  // Reports & Certificates state
+  const [certs, setCerts] = useState(initialCertificates);
+  const [expBatchId, setExpBatchId] = useState('');
+  const [expCourse, setExpCourse] = useState('');
+  const [expSemester, setExpSemester] = useState('');
+  const [expStatus, setExpStatus] = useState('all');
+  const [expExamId, setExpExamId] = useState(initialExams[0]?.id ?? '');
+  const [certBatchId, setCertBatchId] = useState(initialBatches[0]?.id ?? '');
 
   // Common Member Fields
   const [fullName, setFullName] = useState('');
@@ -209,6 +224,8 @@ export function OrgAdminDashboardClient({
     { id: 'assignments', label: 'Assignments', icon: <Link2 className="h-4 w-4" /> },
     { id: 'examinations', label: 'Examinations', icon: <ClipboardList className="h-4 w-4" />, badge: initialExams.length },
     { id: 'results', label: 'Results', icon: <Award className="h-4 w-4" /> },
+    { id: 'reports', label: 'Reports & Export', icon: <FileSpreadsheet className="h-4 w-4" /> },
+    { id: 'certificates', label: 'Certificates', icon: <Award className="h-4 w-4" />, badge: certs.length },
     { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="h-4 w-4" /> },
     { id: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
   ];
@@ -784,6 +801,139 @@ export function OrgAdminDashboardClient({
                   <div key={r.id} className="flex items-center justify-between rounded-xl border border-slate-200/80 p-4 text-sm dark:border-slate-800">
                     <div><div className="font-semibold">{r.profiles?.full_name || r.profiles?.email}</div><div className="text-xs text-slate-500">{r.exams?.title} • {r.total_score}/{r.max_score} ({r.percentage}%)</div></div>
                     <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{r.status}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {activeSection === 'reports' && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+                <h2 className="text-base font-bold">Student Data Export</h2>
+                <p className="mt-1 text-xs text-slate-500">Filter by batch, course, semester, or status and download in XLSX or branded PDF.</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <select value={expBatchId} onChange={(e) => setExpBatchId(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+                    <option value="">All Batches</option>
+                    {batches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+                  </select>
+                  <select value={expStatus} onChange={(e) => setExpStatus(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+                    <option value="all">All Statuses</option>
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                  </select>
+                  <input type="text" placeholder="Filter Course (e.g. B.Tech)" value={expCourse} onChange={(e) => setExpCourse(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950" />
+                  <input type="text" placeholder="Filter Semester (e.g. 5th)" value={expSemester} onChange={(e) => setExpSemester(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950" />
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {(['xlsx', 'pdf'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => {
+                        const qs = new URLSearchParams({ format: fmt });
+                        if (organizationId) qs.set('organizationId', organizationId);
+                        if (expBatchId) qs.set('batchId', expBatchId);
+                        if (expCourse) qs.set('course', expCourse);
+                        if (expSemester) qs.set('semester', expSemester);
+                        if (expStatus !== 'all') qs.set('status', expStatus);
+                        void apiDownload(`/reports/students/export?${qs.toString()}`, `students-report.${fmt}`);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Export {fmt.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+                <h2 className="text-base font-bold">Examination Report Export</h2>
+                <p className="mt-1 text-xs text-slate-500">Download official BIG-O Labs examination reports with attendance, grades, and timestamps.</p>
+                <div className="mt-4 space-y-3">
+                  <select value={expExamId} onChange={(e) => setExpExamId(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+                    {initialExams.map((ex) => <option key={ex.id} value={ex.id}>{ex.title} ({ex.total_marks}m)</option>)}
+                  </select>
+                  <select value={expBatchId} onChange={(e) => setExpBatchId(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">
+                    <option value="">All Batches</option>
+                    {batches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+                  </select>
+                  <div className="flex flex-wrap gap-2">
+                    {(['xlsx', 'pdf'] as const).map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        disabled={!expExamId}
+                        onClick={() => {
+                          const qs = new URLSearchParams({ format: fmt });
+                          if (expBatchId) qs.set('batchId', expBatchId);
+                          void apiDownload(`/reports/exams/${expExamId}/export?${qs.toString()}`, `exam-report.${fmt}`);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        <Download className="h-3.5 w-3.5" /> Export {fmt.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {activeSection === 'certificates' && (
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold">Certificate Management ({certs.length})</h2>
+                  <p className="mt-1 text-xs text-slate-500">Download individual PDFs, bulk batch ZIPs, or revoke certificates.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <select value={certBatchId} onChange={(e) => setCertBatchId(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950">
+                    {batches.map((b) => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!certBatchId}
+                    onClick={() => apiDownload(`/certificates/batch/${certBatchId}/zip`, `certificates-${certBatchId.slice(0, 8)}.zip`)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Bulk Batch ZIP
+                  </button>
+                </div>
+              </div>
+              <div className="mt-4 space-y-2.5">
+                {certs.length === 0 ? <p className="text-sm text-slate-500">No certificates issued yet.</p> : certs.map((c) => (
+                  <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 p-3.5 text-xs dark:border-slate-800">
+                    <div>
+                      <div className="font-semibold">{c.profiles?.full_name || c.profiles?.email} — {c.exams?.title}</div>
+                      <div className="font-mono text-slate-500">{c.certificate_code} • Grade: {c.grade || 'Pass'} • {c.status}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => apiDownload(`/certificates/${c.id}/pdf`, `${c.certificate_code}.pdf`)}
+                        className="rounded-lg border border-slate-300 px-2.5 py-1 font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                      >
+                        PDF
+                      </button>
+                      {c.status === 'active' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiRequest(`/certificates/${c.id}/revoke`, { method: 'POST', body: { reason: 'Revoked by Org Admin' } });
+                              setCerts((prev) => prev.map((item) => item.id === c.id ? { ...item, status: 'revoked' } : item));
+                              setNotice({ type: 'success', text: `Revoked certificate ${c.certificate_code}.` });
+                            } catch (err) {
+                              setNotice({ type: 'error', text: err instanceof Error ? err.message : 'Revoke failed' });
+                            }
+                          }}
+                          className="rounded-lg border border-red-200 px-2.5 py-1 font-semibold text-red-600 hover:bg-red-50 dark:border-red-900"
+                        >
+                          Revoke
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

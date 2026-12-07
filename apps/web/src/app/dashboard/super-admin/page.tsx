@@ -28,6 +28,8 @@ export default async function SuperAdminDashboardPage() {
     { data: subscriptions },
     { data: auditLogs },
     { data: releases },
+    { data: certificates },
+    { data: imports },
   ] = await Promise.all([
     supabase.from('organizations').select('*').order('created_at', { ascending: false }),
     supabase.from('profiles').select('id, email, full_name, is_active, is_super_admin, created_at').order('created_at', { ascending: false }).limit(100),
@@ -36,7 +38,17 @@ export default async function SuperAdminDashboardPage() {
     supabase.from('subscriptions').select('*, organizations(name)'),
     supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(50),
     supabase.from('application_releases').select('*').order('published_at', { ascending: false }),
+    supabase.from('certificates').select('id, status'),
+    supabase.from('question_imports').select('id, total_count, success_count, failed_count'),
   ]);
+
+  const platformMetrics = {
+    activeCertificates: (certificates ?? []).filter((c) => c.status === 'active').length,
+    revokedCertificates: (certificates ?? []).filter((c) => c.status === 'revoked').length,
+    importJobs: (imports ?? []).length,
+    importedQuestions: (imports ?? []).reduce((s, i) => s + (i.success_count ?? 0), 0),
+    failedImportQuestions: (imports ?? []).reduce((s, i) => s + (i.failed_count ?? 0), 0),
+  };
 
   return (
     <SuperAdminDashboardClient
@@ -48,6 +60,7 @@ export default async function SuperAdminDashboardPage() {
       initialSubscriptions={(subscriptions ?? []) as never}
       initialAuditLogs={auditLogs ?? []}
       initialReleases={releases ?? []}
+      platformMetrics={platformMetrics}
     />
   );
 }

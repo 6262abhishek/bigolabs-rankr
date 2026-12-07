@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { SupportedLanguageId } from '@bigolabs/shared';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
+import { wrapCandidateCode } from '../questions/code-templates';
 import { SupabaseService } from '../supabase/supabase.service';
 import { Judge0Service } from './judge0.service';
 
@@ -76,11 +77,29 @@ export class ExecutionService {
       .select('id')
       .single();
 
+    // Load server-side execution wrapper if question is FUNCTION_BASED
+    let executableSource = payload.sourceCode;
+    const { data: qMeta } = await admin
+      .from('questions')
+      .select('execution_mode')
+      .eq('id', payload.questionId)
+      .maybeSingle();
+
+    if (qMeta?.execution_mode === 'FUNCTION_BASED') {
+      const { data: execCfg } = await admin
+        .from('question_execution_configs')
+        .select('driver_code')
+        .eq('question_id', payload.questionId)
+        .maybeSingle();
+      const driverMap = (execCfg?.driver_code ?? {}) as Record<string, string>;
+      executableSource = wrapCandidateCode(driverMap[payload.language], payload.sourceCode);
+    }
+
     // Custom input run
     if (payload.submissionType === 'run' && payload.customInput !== undefined) {
       const output = await this.judge0.executeInSandbox({
         language: payload.language,
-        sourceCode: payload.sourceCode,
+        sourceCode: executableSource,
         stdin: payload.customInput,
       });
 
@@ -166,7 +185,7 @@ export class ExecutionService {
       totalWeight += tc.weight;
       const out = await this.judge0.executeInSandbox({
         language: payload.language,
-        sourceCode: payload.sourceCode,
+        sourceCode: executableSource,
         stdin: tc.input_data,
       });
 

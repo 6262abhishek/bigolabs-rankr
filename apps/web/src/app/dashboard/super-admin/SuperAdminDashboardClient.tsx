@@ -66,6 +66,13 @@ export function SuperAdminDashboardClient({
   initialSubscriptions,
   initialAuditLogs,
   initialReleases,
+  platformMetrics = {
+    activeCertificates: 0,
+    revokedCertificates: 0,
+    importJobs: 0,
+    importedQuestions: 0,
+    failedImportQuestions: 0,
+  },
 }: {
   userEmail: string;
   initialOrgs: Org[];
@@ -75,6 +82,13 @@ export function SuperAdminDashboardClient({
   initialSubscriptions: SubscriptionRow[];
   initialAuditLogs: AuditLogRow[];
   initialReleases: ReleaseRow[];
+  platformMetrics?: {
+    activeCertificates: number;
+    revokedCertificates: number;
+    importJobs: number;
+    importedQuestions: number;
+    failedImportQuestions: number;
+  };
 }) {
   const [activeSection, setActiveSection] = useState('overview');
   const [orgs, setOrgs] = useState<Org[]>(initialOrgs);
@@ -485,6 +499,21 @@ export function SuperAdminDashboardClient({
                   </div>
                 );
               })}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+            <h2 className="text-base font-bold">Certificate Analytics</h2>
+            <div className="mt-4 space-y-3 text-sm">
+              <div className="flex items-center justify-between"><span>Active Certificates</span><span className="rounded-full bg-emerald-50 px-3 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{platformMetrics.activeCertificates}</span></div>
+              <div className="flex items-center justify-between"><span>Revoked Certificates</span><span className="rounded-full bg-red-50 px-3 py-0.5 font-semibold text-red-700 dark:bg-red-950 dark:text-red-300">{platformMetrics.revokedCertificates}</span></div>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+            <h2 className="text-base font-bold">Bulk Import Statistics</h2>
+            <div className="mt-4 space-y-3 text-sm">
+              <div className="flex items-center justify-between"><span>Total Import Jobs</span><span className="font-bold">{platformMetrics.importJobs}</span></div>
+              <div className="flex items-center justify-between"><span>Questions Imported</span><span className="font-bold text-emerald-600">{platformMetrics.importedQuestions}</span></div>
+              <div className="flex items-center justify-between"><span>Skipped / Invalid Rows</span><span className="font-bold text-amber-600">{platformMetrics.failedImportQuestions}</span></div>
             </div>
           </div>
         </div>
