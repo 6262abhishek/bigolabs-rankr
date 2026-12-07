@@ -12,16 +12,27 @@ import {
   generateStarterCode,
   type FunctionSignature,
 } from './code-templates';
+import {
+  QuestionsDsaService,
+  type EditorialInput,
+  type ExampleInput,
+  type HintInput,
+} from './questions-dsa.service';
 
 export interface TestCaseInput {
   inputData: string;
   expectedOutput: string;
   explanation?: string;
+  weight?: number;
+  groupName?: string;
 }
 
 @Injectable()
 export class QuestionsService {
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(
+    private readonly supabase: SupabaseService,
+    private readonly dsaService: QuestionsDsaService,
+  ) {}
 
   private resolveStaffOrgId(user: AuthenticatedUser, requestedOrgId?: string): string {
     if (user.isSuperAdmin) {
@@ -52,6 +63,9 @@ export class QuestionsService {
       topic?: string;
       marks?: string;
       executionMode?: string;
+      verificationStatus?: string;
+      status?: string;
+      includeShared?: string;
       sort?: 'newest' | 'oldest' | 'difficulty';
       includeArchived?: string;
     },
@@ -61,11 +75,22 @@ export class QuestionsService {
 
     let query = admin
       .from('questions')
-      .select('*, profiles(full_name, email), question_versions(*), test_cases(*)')
-      .eq('organization_id', orgId);
+      .select('*, profiles(full_name, email), question_versions(*), test_cases(*), question_examples(*), question_hints(*), question_media(*), question_topic_links(is_primary, dsa_topics(id, name, slug, category))');
+
+    if (filters.includeShared === 'true') {
+      query = query.or(`organization_id.eq.${orgId},is_shared_library.eq.true`);
+    } else {
+      query = query.eq('organization_id', orgId);
+    }
 
     if (filters.includeArchived !== 'true') {
       query = query.eq('is_archived', false);
+    }
+    if (filters.status && filters.status !== 'all') {
+      query = query.eq('status', filters.status);
+    }
+    if (filters.verificationStatus && filters.verificationStatus !== 'all') {
+      query = query.eq('verification_status', filters.verificationStatus);
     }
     if (filters.difficulty && filters.difficulty !== 'all') {
       query = query.eq('difficulty', filters.difficulty);
@@ -124,8 +149,22 @@ export class QuestionsService {
       allowedLanguages?: string[];
       tags?: string[];
       companyName?: string;
+      companyTags?: string[];
       sourceReference?: string;
       isSourceVerified?: boolean;
+      verificationStatus?: 'verified_company' | 'trainer_provided' | 'unverified' | 'original_bigolabs';
+      status?: 'draft' | 'published' | 'archived';
+      slug?: string;
+      estimatedMinutes?: number;
+      isSharedLibrary?: boolean;
+      visualizerConfig?: Record<string, unknown>;
+      className?: string;
+      requiredImports?: Record<string, string>;
+      topicIds?: string[];
+      primaryTopicId?: string;
+      examples?: ExampleInput[];
+      hints?: HintInput[];
+      editorial?: EditorialInput;
       timeLimitMs?: number;
       memoryLimitKb?: number;
       defaultMarks?: number;
@@ -135,7 +174,9 @@ export class QuestionsService {
   ) {
     const orgId = this.resolveStaffOrgId(user, payload.organizationId);
     const admin = this.supabase.getAdminClient();
-    const slug = `${payload.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'q'}-${Date.now()}`;
+    const slug = payload.slug?.trim()
+      ? `${payload.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-')}-${Date.now().toString().slice(-4)}`
+      : `${payload.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'q'}-${Date.now()}`;
 
     const defaultMarks =
       payload.defaultMarks ??
@@ -158,6 +199,10 @@ export class QuestionsService {
         ? generateDriverCode(payload.functionSignature)
         : {});
 
+    const qStatus = payload.status ?? 'published';
+    const verificationStatus =
+      payload.verificationStatus ?? (payload.isSourceVerified ? 'verified_company' : 'trainer_provided');
+
     const { data: q, error: qErr } = await admin
       .from('questions')
       .insert({
@@ -170,10 +215,16 @@ export class QuestionsService {
         default_marks: defaultMarks,
         tags: payload.tags ?? [],
         allowed_languages: payload.allowedLanguages ?? ['c', 'cpp', 'java', 'python', 'javascript'],
-        company_name: payload.companyName?.trim() || null,
+        company_name: payload.companyName?.trim() || payload.companyTags?.[0] || null,
+        company_tags: payload.companyTags ?? (payload.companyName ? [payload.companyName.trim()] : []),
         source_reference: payload.sourceReference?.trim() || null,
-        is_source_verified: payload.isSourceVerified ?? false,
-        is_published: true,
+        is_source_verified: verificationStatus === 'verified_company' || Boolean(payload.isSourceVerified),
+        verification_status: verificationStatus,
+        status: qStatus,
+        estimated_minutes: payload.estimatedMinutes ?? 30,
+        is_shared_library: user.isSuperAdmin ? Boolean(payload.isSharedLibrary) : false,
+        visualizer_config: (payload.visualizerConfig ?? null) as never,
+        is_published: qStatus === 'published',
       })
       .select('*')
       .single();
@@ -192,6 +243,8 @@ export class QuestionsService {
       sample_explanation: payload.sampleExplanation ?? null,
       starter_code: starterCode as never,
       function_signature: (payload.functionSignature ?? null) as never,
+      class_name: payload.className ?? 'Solution',
+      required_imports: (payload.requiredImports ?? {}) as never,
       time_limit_ms: payload.timeLimitMs ?? 2000,
       memory_limit_kb: payload.memoryLimitKb ?? 262144,
       created_by: user.id,
@@ -235,6 +288,14 @@ export class QuestionsService {
       await admin.from('test_cases').insert(casesToInsert);
     }
 
+    await this.dsaService.saveQuestionExtras(q.id, {
+      topicIds: payload.topicIds,
+      primaryTopicId: payload.primaryTopicId,
+      examples: payload.examples,
+      hints: payload.hints,
+      editorial: payload.editorial,
+    });
+
     await admin.from('audit_logs').insert({
       organization_id: orgId,
       actor_id: user.id,
@@ -255,11 +316,25 @@ export class QuestionsService {
       difficulty?: 'easy' | 'medium' | 'hard';
       defaultMarks?: number;
       companyName?: string;
+      companyTags?: string[];
       sourceReference?: string;
       isSourceVerified?: boolean;
+      verificationStatus?: 'verified_company' | 'trainer_provided' | 'unverified' | 'original_bigolabs';
+      status?: 'draft' | 'published' | 'archived';
+      estimatedMinutes?: number;
+      isSharedLibrary?: boolean;
+      visualizerConfig?: Record<string, unknown>;
       tags?: string[];
       allowedLanguages?: string[];
       isArchived?: boolean;
+      problemStatement?: string;
+      constraintsText?: string;
+      starterCode?: Record<string, string>;
+      topicIds?: string[];
+      primaryTopicId?: string;
+      examples?: ExampleInput[];
+      hints?: HintInput[];
+      editorial?: EditorialInput;
     },
   ) {
     const admin = this.supabase.getAdminClient();
@@ -277,11 +352,31 @@ export class QuestionsService {
     if (payload.difficulty !== undefined) updates.difficulty = payload.difficulty;
     if (payload.defaultMarks !== undefined) updates.default_marks = payload.defaultMarks;
     if (payload.companyName !== undefined) updates.company_name = payload.companyName.trim() || null;
+    if (payload.companyTags !== undefined) updates.company_tags = payload.companyTags;
     if (payload.sourceReference !== undefined) updates.source_reference = payload.sourceReference.trim() || null;
     if (payload.isSourceVerified !== undefined) updates.is_source_verified = payload.isSourceVerified;
+    if (payload.verificationStatus !== undefined) {
+      updates.verification_status = payload.verificationStatus;
+      updates.is_source_verified = payload.verificationStatus === 'verified_company';
+    }
+    if (payload.status !== undefined) {
+      updates.status = payload.status;
+      updates.is_published = payload.status === 'published';
+      updates.is_archived = payload.status === 'archived';
+    }
+    if (payload.estimatedMinutes !== undefined) updates.estimated_minutes = payload.estimatedMinutes;
+    if (payload.isSharedLibrary !== undefined && user.isSuperAdmin) {
+      updates.is_shared_library = payload.isSharedLibrary;
+    }
+    if (payload.visualizerConfig !== undefined) {
+      updates.visualizer_config = payload.visualizerConfig as never;
+    }
     if (payload.tags !== undefined) updates.tags = payload.tags;
     if (payload.allowedLanguages !== undefined) updates.allowed_languages = payload.allowedLanguages;
-    if (payload.isArchived !== undefined) updates.is_archived = payload.isArchived;
+    if (payload.isArchived !== undefined) {
+      updates.is_archived = payload.isArchived;
+      updates.status = payload.isArchived ? 'archived' : 'published';
+    }
 
     const { data, error } = await admin
       .from('questions')
@@ -291,6 +386,23 @@ export class QuestionsService {
       .single();
 
     if (error || !data) throw new BadRequestException(error?.message ?? 'Failed to update question');
+
+    if (payload.problemStatement !== undefined || payload.constraintsText !== undefined || payload.starterCode !== undefined) {
+      const vUpdates: Database['public']['Tables']['question_versions']['Update'] = {};
+      if (payload.problemStatement !== undefined) vUpdates.problem_statement = payload.problemStatement;
+      if (payload.constraintsText !== undefined) vUpdates.constraints_text = payload.constraintsText;
+      if (payload.starterCode !== undefined) vUpdates.starter_code = payload.starterCode as never;
+      await admin.from('question_versions').update(vUpdates).eq('question_id', questionId).eq('version_number', 1);
+    }
+
+    await this.dsaService.saveQuestionExtras(questionId, {
+      topicIds: payload.topicIds,
+      primaryTopicId: payload.primaryTopicId,
+      examples: payload.examples,
+      hints: payload.hints,
+      editorial: payload.editorial,
+    });
+
     return data;
   }
 

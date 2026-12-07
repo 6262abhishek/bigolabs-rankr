@@ -549,6 +549,48 @@ export type Database = {
           },
         ]
       }
+      dsa_topics: {
+        Row: {
+          category: string
+          created_at: string
+          display_order: number
+          id: string
+          is_active: boolean
+          name: string
+          parent_id: string | null
+          slug: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          name: string
+          parent_id?: string | null
+          slug: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          display_order?: number
+          id?: string
+          is_active?: boolean
+          name?: string
+          parent_id?: string | null
+          slug?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dsa_topics_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "dsa_topics"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       exam_assignments: {
         Row: {
           assigned_by: string | null
@@ -1581,6 +1623,93 @@ export type Database = {
         }
         Relationships: []
       }
+      question_editorials: {
+        Row: {
+          approach_markdown: string
+          is_visible_to_students: boolean
+          pseudocode: string | null
+          question_id: string
+          solutions_json: NonNullable<Json>
+          space_complexity: string | null
+          time_complexity: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approach_markdown?: string
+          is_visible_to_students?: boolean
+          pseudocode?: string | null
+          question_id: string
+          solutions_json?: NonNullable<Json>
+          space_complexity?: string | null
+          time_complexity?: string | null
+          updated_at?: string
+        }
+        Update: {
+          approach_markdown?: string
+          is_visible_to_students?: boolean
+          pseudocode?: string | null
+          question_id?: string
+          solutions_json?: NonNullable<Json>
+          space_complexity?: string | null
+          time_complexity?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_editorials_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: true
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      question_examples: {
+        Row: {
+          created_at: string
+          display_order: number
+          example_number: number
+          explanation: string | null
+          id: string
+          image_path: string | null
+          input_text: string
+          output_text: string
+          question_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_order?: number
+          example_number?: number
+          explanation?: string | null
+          id?: string
+          image_path?: string | null
+          input_text: string
+          output_text: string
+          question_id: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          example_number?: number
+          explanation?: string | null
+          id?: string
+          image_path?: string | null
+          input_text?: string
+          output_text?: string
+          question_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_examples_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       question_execution_configs: {
         Row: {
           compile_config: NonNullable<Json>
@@ -1622,6 +1751,42 @@ export type Database = {
             foreignKeyName: "question_execution_configs_question_id_fkey"
             columns: ["question_id"]
             isOneToOne: true
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      question_hints: {
+        Row: {
+          content_markdown: string
+          created_at: string
+          hint_number: number
+          id: string
+          is_enabled: boolean
+          question_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          content_markdown: string
+          created_at?: string
+          hint_number?: number
+          id?: string
+          is_enabled?: boolean
+          question_id: string
+        }
+        Update: {
+          content_markdown?: string
+          created_at?: string
+          hint_number?: number
+          id?: string
+          is_enabled?: boolean
+          question_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_hints_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
             referencedRelation: "questions"
             referencedColumns: ["id"]
           },
@@ -1685,8 +1850,111 @@ export type Database = {
           },
         ]
       }
+      question_media: {
+        Row: {
+          align: string
+          alt_text: string
+          caption: string | null
+          created_at: string
+          created_by: string | null
+          display_order: number
+          id: string
+          media_type: string
+          organization_id: string
+          question_id: string
+          storage_path: string
+          width_px: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          align?: string
+          alt_text?: string
+          caption?: string | null
+          created_at?: string
+          created_by?: string | null
+          display_order?: number
+          id?: string
+          media_type?: string
+          organization_id: string
+          question_id: string
+          storage_path: string
+          width_px?: number | null
+        }
+        Update: {
+          align?: string
+          alt_text?: string
+          caption?: string | null
+          created_at?: string
+          created_by?: string | null
+          display_order?: number
+          id?: string
+          media_type?: string
+          organization_id?: string
+          question_id?: string
+          storage_path?: string
+          width_px?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_media_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "question_media_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "question_media_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      question_topic_links: {
+        Row: {
+          is_primary: boolean
+          question_id: string
+          topic_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          is_primary?: boolean
+          question_id: string
+          topic_id: string
+        }
+        Update: {
+          is_primary?: boolean
+          question_id?: string
+          topic_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_topic_links_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "question_topic_links_topic_id_fkey"
+            columns: ["topic_id"]
+            isOneToOne: false
+            referencedRelation: "dsa_topics"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       question_versions: {
         Row: {
+          class_name: string
           constraints_text: string
           created_at: string
           created_by: string | null
@@ -1697,6 +1965,7 @@ export type Database = {
           output_format: string
           problem_statement: string
           question_id: string
+          required_imports: NonNullable<Json>
           sample_explanation: string | null
           starter_code: NonNullable<Json>
           time_limit_ms: number
@@ -1704,6 +1973,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          class_name?: string
           constraints_text?: string
           created_at?: string
           created_by?: string | null
@@ -1714,12 +1984,14 @@ export type Database = {
           output_format?: string
           problem_statement: string
           question_id: string
+          required_imports?: NonNullable<Json>
           sample_explanation?: string | null
           starter_code?: NonNullable<Json>
           time_limit_ms?: number
           version_number?: number
         }
         Update: {
+          class_name?: string
           constraints_text?: string
           created_at?: string
           created_by?: string | null
@@ -1730,6 +2002,7 @@ export type Database = {
           output_format?: string
           problem_statement?: string
           question_id?: string
+          required_imports?: NonNullable<Json>
           sample_explanation?: string | null
           starter_code?: NonNullable<Json>
           time_limit_ms?: number
@@ -1756,60 +2029,78 @@ export type Database = {
         Row: {
           allowed_languages: string[]
           company_name: string | null
+          company_tags: string[]
           created_at: string
           created_by: string | null
           default_marks: number
           difficulty: string
+          estimated_minutes: number
           execution_mode: string
           id: string
           is_archived: boolean
           is_published: boolean
+          is_shared_library: boolean
           is_source_verified: boolean
           organization_id: string
           slug: string
           source_reference: string | null
+          status: string
           tags: string[]
           title: string
           updated_at: string
+          verification_status: string
+          visualizer_config: Json | null
         }
         ComputedFields: never
         Insert: {
           allowed_languages?: string[]
           company_name?: string | null
+          company_tags?: string[]
           created_at?: string
           created_by?: string | null
           default_marks?: number
           difficulty: string
+          estimated_minutes?: number
           execution_mode?: string
           id?: string
           is_archived?: boolean
           is_published?: boolean
+          is_shared_library?: boolean
           is_source_verified?: boolean
           organization_id: string
           slug: string
           source_reference?: string | null
+          status?: string
           tags?: string[]
           title: string
           updated_at?: string
+          verification_status?: string
+          visualizer_config?: Json | null
         }
         Update: {
           allowed_languages?: string[]
           company_name?: string | null
+          company_tags?: string[]
           created_at?: string
           created_by?: string | null
           default_marks?: number
           difficulty?: string
+          estimated_minutes?: number
           execution_mode?: string
           id?: string
           is_archived?: boolean
           is_published?: boolean
+          is_shared_library?: boolean
           is_source_verified?: boolean
           organization_id?: string
           slug?: string
           source_reference?: string | null
+          status?: string
           tags?: string[]
           title?: string
           updated_at?: string
+          verification_status?: string
+          visualizer_config?: Json | null
         }
         Relationships: [
           {
@@ -2229,9 +2520,11 @@ export type Database = {
           created_at: string
           expected_output: string
           explanation: string | null
+          group_name: string
           id: string
           input_data: string
           is_hidden: boolean
+          is_sample: boolean
           order_index: number
           question_id: string
           weight: number
@@ -2241,9 +2534,11 @@ export type Database = {
           created_at?: string
           expected_output: string
           explanation?: string | null
+          group_name?: string
           id?: string
           input_data: string
           is_hidden?: boolean
+          is_sample?: boolean
           order_index?: number
           question_id: string
           weight?: number
@@ -2252,9 +2547,11 @@ export type Database = {
           created_at?: string
           expected_output?: string
           explanation?: string | null
+          group_name?: string
           id?: string
           input_data?: string
           is_hidden?: boolean
+          is_sample?: boolean
           order_index?: number
           question_id?: string
           weight?: number

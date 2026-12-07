@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -34,6 +35,12 @@ import { Roles, RolesGuard } from '../auth/roles.guard';
 import { SupabaseAuthGuard } from '../auth/supabase-auth.guard';
 import type { FunctionSignature } from './code-templates';
 import {
+  QuestionsDsaService,
+  type EditorialInput,
+  type ExampleInput,
+  type HintInput,
+} from './questions-dsa.service';
+import {
   QuestionsImportService,
   type ImportValidationError,
   type ParsedImportQuestion,
@@ -62,8 +69,22 @@ class CreateQuestionDto {
   @IsOptional() @IsArray() @IsString({ each: true }) allowedLanguages?: string[];
   @IsOptional() @IsArray() @IsString({ each: true }) tags?: string[];
   @IsOptional() @IsString() companyName?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) companyTags?: string[];
   @IsOptional() @IsString() sourceReference?: string;
   @IsOptional() @IsBoolean() isSourceVerified?: boolean;
+  @IsOptional() @IsIn(['verified_company', 'trainer_provided', 'unverified', 'original_bigolabs']) verificationStatus?: 'verified_company' | 'trainer_provided' | 'unverified' | 'original_bigolabs';
+  @IsOptional() @IsIn(['draft', 'published', 'archived']) status?: 'draft' | 'published' | 'archived';
+  @IsOptional() @IsString() slug?: string;
+  @IsOptional() @IsNumber() @Min(1) estimatedMinutes?: number;
+  @IsOptional() @IsBoolean() isSharedLibrary?: boolean;
+  @IsOptional() @IsObject() visualizerConfig?: Record<string, unknown>;
+  @IsOptional() @IsString() className?: string;
+  @IsOptional() @IsObject() requiredImports?: Record<string, string>;
+  @IsOptional() @IsArray() @IsString({ each: true }) topicIds?: string[];
+  @IsOptional() @IsString() primaryTopicId?: string;
+  @IsOptional() @IsArray() examples?: ExampleInput[];
+  @IsOptional() @IsArray() hints?: HintInput[];
+  @IsOptional() @IsObject() editorial?: EditorialInput;
   @IsOptional() @IsNumber() @Min(100) timeLimitMs?: number;
   @IsOptional() @IsNumber() @Min(1024) memoryLimitKb?: number;
   @IsOptional() @IsNumber() @Min(1) defaultMarks?: number;
@@ -76,21 +97,67 @@ class UpdateQuestionDto {
   @IsOptional() @IsIn(['easy', 'medium', 'hard']) difficulty?: 'easy' | 'medium' | 'hard';
   @IsOptional() @IsNumber() @Min(1) defaultMarks?: number;
   @IsOptional() @IsString() companyName?: string;
+  @IsOptional() @IsArray() @IsString({ each: true }) companyTags?: string[];
   @IsOptional() @IsString() sourceReference?: string;
   @IsOptional() @IsBoolean() isSourceVerified?: boolean;
+  @IsOptional() @IsIn(['verified_company', 'trainer_provided', 'unverified', 'original_bigolabs']) verificationStatus?: 'verified_company' | 'trainer_provided' | 'unverified' | 'original_bigolabs';
+  @IsOptional() @IsIn(['draft', 'published', 'archived']) status?: 'draft' | 'published' | 'archived';
+  @IsOptional() @IsNumber() @Min(1) estimatedMinutes?: number;
+  @IsOptional() @IsBoolean() isSharedLibrary?: boolean;
+  @IsOptional() @IsObject() visualizerConfig?: Record<string, unknown>;
   @IsOptional() @IsArray() @IsString({ each: true }) tags?: string[];
   @IsOptional() @IsArray() @IsString({ each: true }) allowedLanguages?: string[];
   @IsOptional() @IsBoolean() isArchived?: boolean;
+  @IsOptional() @IsString() problemStatement?: string;
+  @IsOptional() @IsString() constraintsText?: string;
+  @IsOptional() @IsObject() starterCode?: Record<string, string>;
+  @IsOptional() @IsArray() @IsString({ each: true }) topicIds?: string[];
+  @IsOptional() @IsString() primaryTopicId?: string;
+  @IsOptional() @IsArray() examples?: ExampleInput[];
+  @IsOptional() @IsArray() hints?: HintInput[];
+  @IsOptional() @IsObject() editorial?: EditorialInput;
 }
 
 @Controller('questions')
 @UseGuards(SupabaseAuthGuard, RolesGuard)
-@Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
 export class QuestionsController {
   constructor(
     private readonly questionsService: QuestionsService,
     private readonly importService: QuestionsImportService,
+    private readonly dsaService: QuestionsDsaService,
   ) {}
+
+  @Get('topics')
+  listTopics() {
+    return this.dsaService.listTopics();
+  }
+
+  @Post('topics')
+  @Roles(SYSTEM_ROLES.SUPER_ADMIN)
+  createTopic(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: { name: string; slug?: string; category?: string; parentId?: string },
+  ) {
+    return this.dsaService.createTopic(user, body);
+  }
+
+  @Get('export')
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
+  async exportQuestions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+    @Query('format') format: 'json' | 'xlsx' = 'json',
+    @Query('organizationId') organizationId?: string,
+  ) {
+    const out = await this.dsaService.exportQuestions(
+      user,
+      format === 'xlsx' ? 'xlsx' : 'json',
+      organizationId,
+    );
+    res.setHeader('Content-Type', out.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.fileName}"`);
+    res.send(out.buffer);
+  }
 
   @Get('import/template/:format')
   async downloadTemplate(
@@ -154,6 +221,7 @@ export class QuestionsController {
   }
 
   @Get()
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
   list(
     @CurrentUser() user: AuthenticatedUser,
     @Query('organizationId') organizationId?: string,
@@ -164,6 +232,9 @@ export class QuestionsController {
     @Query('topic') topic?: string,
     @Query('marks') marks?: string,
     @Query('executionMode') executionMode?: string,
+    @Query('verificationStatus') verificationStatus?: string,
+    @Query('status') status?: string,
+    @Query('includeShared') includeShared?: string,
     @Query('sort') sort?: 'newest' | 'oldest' | 'difficulty',
     @Query('includeArchived') includeArchived?: string,
   ) {
@@ -176,17 +247,27 @@ export class QuestionsController {
       topic,
       marks,
       executionMode,
+      verificationStatus,
+      status,
+      includeShared,
       sort,
       includeArchived,
     });
   }
 
+  @Get(':id/preview')
+  previewQuestion(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.dsaService.getStudentSafePreview(user, id);
+  }
+
   @Post()
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
   create(@CurrentUser() user: AuthenticatedUser, @Body() body: CreateQuestionDto) {
     return this.questionsService.createQuestion(user, body);
   }
 
   @Patch(':id')
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
   update(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
@@ -195,8 +276,59 @@ export class QuestionsController {
     return this.questionsService.updateQuestion(user, id, body);
   }
 
+  @Post(':id/publish')
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
+  publish(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.questionsService.updateQuestion(user, id, { status: 'published' });
+  }
+
   @Post(':id/duplicate')
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
   duplicate(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.questionsService.duplicateQuestion(user, id);
+  }
+
+  @Post(':id/media')
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  uploadMedia(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @UploadedFile() file?: Express.Multer.File,
+    @Query('altText') altText?: string,
+    @Query('caption') caption?: string,
+    @Query('align') align?: 'left' | 'center' | 'right',
+    @Query('widthPx') widthPx?: string,
+  ) {
+    if (!file) throw new BadRequestException('Image file is required');
+    return this.dsaService.uploadQuestionMedia(user, id, file, {
+      altText,
+      caption,
+      align,
+      widthPx: widthPx ? Number(widthPx) : undefined,
+    });
+  }
+
+  @Delete(':id/media/:mediaId')
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
+  deleteMedia(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('mediaId') mediaId: string,
+  ) {
+    return this.dsaService.deleteQuestionMedia(user, id, mediaId);
+  }
+
+  @Post(':id/test-cases/import')
+  @Roles(SYSTEM_ROLES.TRAINER, SYSTEM_ROLES.ORG_ADMIN, SYSTEM_ROLES.SUPER_ADMIN)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  importTestCases(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @UploadedFile() file?: Express.Multer.File,
+    @Query('isHidden') isHidden?: string,
+  ) {
+    if (!file) throw new BadRequestException('Test cases file (CSV or JSON) is required');
+    return this.dsaService.bulkImportTestCases(user, id, file, isHidden !== 'false');
   }
 }

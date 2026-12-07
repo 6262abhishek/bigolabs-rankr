@@ -8,7 +8,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   Flag,
+  Lightbulb,
   Maximize2,
   Minimize2,
   Play,
@@ -16,6 +18,12 @@ import {
   Send,
 } from 'lucide-react';
 import { SUPPORTED_LANGUAGES, type SupportedLanguageId } from '@bigolabs/shared';
+import {
+  DataStructureVisualizer,
+  MarkdownMathRenderer,
+  type MediaAsset,
+  type VisualizerConfig,
+} from '@/components/MarkdownMathRenderer';
 import { getApiBaseUrl } from '@/lib/api';
 import { createClient } from '@/lib/supabase/client';
 
@@ -36,8 +44,10 @@ interface ExamQuestionItem {
     difficulty: string;
     execution_mode?: string;
     company_name?: string | null;
+    company_tags?: string[];
     tags?: string[];
     allowed_languages?: string[];
+    visualizer_config?: VisualizerConfig | null;
     question_versions?: Array<{
       problem_statement: string;
       input_format: string;
@@ -48,6 +58,19 @@ interface ExamQuestionItem {
       time_limit_ms?: number;
       memory_limit_kb?: number;
     }>;
+    question_examples?: Array<{
+      id: string;
+      example_number: number;
+      input_text: string;
+      output_text: string;
+      explanation?: string | null;
+    }>;
+    question_hints?: Array<{
+      id: string;
+      hint_number: number;
+      content_markdown: string;
+    }>;
+    question_media?: MediaAsset[];
     test_cases?: VisibleTestCase[];
   };
 }
@@ -135,10 +158,15 @@ export function ExamWorkspaceClient({
         difficulty: eq.questions.difficulty,
         executionMode: eq.questions.execution_mode ?? 'STANDARD_INPUT_OUTPUT',
         companyName: eq.questions.company_name ?? null,
+        companyTags: eq.questions.company_tags ?? [],
         tags: eq.questions.tags ?? [],
         allowedLanguages: eq.questions.allowed_languages ?? ['c', 'cpp', 'java', 'python', 'javascript'],
+        visualizerConfig: eq.questions.visualizer_config ?? null,
         marks: eq.marks,
         version: eq.questions.question_versions?.[0],
+        examples: eq.questions.question_examples ?? [],
+        hints: eq.questions.question_hints ?? [],
+        media: eq.questions.question_media ?? [],
         samples: (eq.questions.test_cases ?? []).sort((a, b) => a.order_index - b.order_index),
       })),
     [questions],
@@ -429,9 +457,14 @@ export function ExamWorkspaceClient({
                   </button>
                 </div>
 
-                <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-200">
-                  {activeQuestion.version?.problem_statement}
+                <div className="text-slate-200">
+                  <MarkdownMathRenderer
+                    content={activeQuestion.version?.problem_statement ?? ''}
+                    media={activeQuestion.media}
+                  />
                 </div>
+
+                <DataStructureVisualizer config={activeQuestion.visualizerConfig} />
 
                 {activeQuestion.version?.input_format && (
                   <div>
@@ -447,16 +480,39 @@ export function ExamWorkspaceClient({
                   </div>
                 )}
 
-                {activeQuestion.samples.length > 0 && (
+                {(activeQuestion.examples.length > 0 || activeQuestion.samples.length > 0) && (
                   <div className="space-y-2.5">
                     <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">Examples</div>
-                    {activeQuestion.samples.map((tc, idx) => (
-                      <div key={tc.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs">
-                        <div className="mb-1 text-[11px] font-semibold text-slate-400">Example {idx + 1}</div>
-                        <div className="text-slate-300"><span className="text-slate-500">Input:</span> {tc.input_data}</div>
-                        <div className="mt-1 text-emerald-300"><span className="text-slate-500">Output:</span> {tc.expected_output}</div>
-                        {tc.explanation && <div className="mt-1 font-sans text-slate-400">{tc.explanation}</div>}
-                      </div>
+                    {activeQuestion.examples.length > 0
+                      ? activeQuestion.examples.map((ex, idx) => (
+                          <div key={ex.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs">
+                            <div className="mb-1 text-[11px] font-semibold text-slate-400">Example {ex.example_number || idx + 1}</div>
+                            <div className="text-slate-300"><span className="text-slate-500">Input:</span> {ex.input_text}</div>
+                            <div className="mt-1 text-emerald-300"><span className="text-slate-500">Output:</span> {ex.output_text}</div>
+                            {ex.explanation && <div className="mt-1 font-sans text-slate-400">{ex.explanation}</div>}
+                          </div>
+                        ))
+                      : activeQuestion.samples.map((tc, idx) => (
+                          <div key={tc.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-xs">
+                            <div className="mb-1 text-[11px] font-semibold text-slate-400">Example {idx + 1}</div>
+                            <div className="text-slate-300"><span className="text-slate-500">Input:</span> {tc.input_data}</div>
+                            <div className="mt-1 text-emerald-300"><span className="text-slate-500">Output:</span> {tc.expected_output}</div>
+                            {tc.explanation && <div className="mt-1 font-sans text-slate-400">{tc.explanation}</div>}
+                          </div>
+                        ))}
+                  </div>
+                )}
+
+                {activeQuestion.hints.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
+                      <Lightbulb className="h-3.5 w-3.5" /> Hints ({activeQuestion.hints.length})
+                    </div>
+                    {activeQuestion.hints.map((h) => (
+                      <details key={h.id} className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-xs">
+                        <summary className="cursor-pointer font-semibold text-slate-300">Hint {h.hint_number}</summary>
+                        <div className="mt-2 text-slate-400">{h.content_markdown}</div>
+                      </details>
                     ))}
                   </div>
                 )}
@@ -526,6 +582,15 @@ export function ExamWorkspaceClient({
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => navigator.clipboard?.writeText(currentCode)}
+                className="flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                title="Copy code"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy
               </button>
               <button
                 type="button"

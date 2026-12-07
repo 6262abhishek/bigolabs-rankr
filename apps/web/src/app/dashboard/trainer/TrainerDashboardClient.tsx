@@ -31,6 +31,7 @@ import type { Database } from '@bigolabs/shared';
 import { DashboardShell, type NavItem } from '@/components/DashboardShell';
 import { ProfileSettingsCard } from '@/components/ProfileSettingsCard';
 import { StatCard } from '@/components/StatCard';
+import { TrainerQuestionEditor } from '@/components/TrainerQuestionEditor';
 import { apiDownload, apiRequest, apiUpload } from '@/lib/api';
 
 type QuestionRow = Database['public']['Tables']['questions']['Row'] & {
@@ -762,6 +763,20 @@ export function TrainerDashboardClient({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => apiDownload(`/questions/export?format=json${organizationId ? `&organizationId=${organizationId}` : ''}`, 'question-bank.json')}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                Export JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => apiDownload(`/questions/export?format=xlsx${organizationId ? `&organizationId=${organizationId}` : ''}`, 'question-bank.xlsx')}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              >
+                Export XLSX
+              </button>
+              <button
+                type="button"
                 onClick={refreshQuestions}
                 className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
@@ -772,180 +787,20 @@ export function TrainerDashboardClient({
                 onClick={() => setShowAddQuestion((v) => !v)}
                 className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
               >
-                {showAddQuestion ? 'Close Form' : '+ Add Coding Question'}
+                {showAddQuestion ? 'Close Editor' : '+ Add Coding Question'}
               </button>
             </div>
           </div>
 
           {showAddQuestion && (
-            <section className="rounded-2xl border border-blue-200/80 bg-white p-6 shadow-xs dark:border-blue-900/50 dark:bg-slate-900/80">
-              <h3 className="text-base font-bold">Add Coding Question</h3>
-              <form onSubmit={handleCreateQuestion} className="mt-4 space-y-4">
-                <div className="grid gap-3 md:grid-cols-4">
-                  <input
-                    type="text"
-                    required
-                    placeholder="Question Title *"
-                    value={qTitle}
-                    onChange={(e) => setQTitle(e.target.value)}
-                    className="md:col-span-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                  />
-                  <select
-                    value={qDifficulty}
-                    onChange={(e) => {
-                      const d = e.target.value as 'easy' | 'medium' | 'hard';
-                      setQDifficulty(d);
-                      setQMarks(d === 'easy' ? 20 : d === 'medium' ? 30 : 50);
-                    }}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                  >
-                    <option value="easy">Easy (20m)</option>
-                    <option value="medium">Medium (30m)</option>
-                    <option value="hard">Hard (50m)</option>
-                  </select>
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="Marks"
-                    value={qMarks}
-                    onChange={(e) => setQMarks(Number(e.target.value))}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                  />
-                  <select
-                    value={qExecutionMode}
-                    onChange={(e) => setQExecutionMode(e.target.value as 'STANDARD_INPUT_OUTPUT' | 'FUNCTION_BASED')}
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                  >
-                    <option value="STANDARD_INPUT_OUTPUT">Standard I/O</option>
-                    <option value="FUNCTION_BASED">Function-Based (LeetCode)</option>
-                  </select>
-                </div>
-
-                {qExecutionMode === 'FUNCTION_BASED' && (
-                  <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/20">
-                    <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">Function Signature Builder (auto-generates C++, Java, Python, JS, C starter &amp; driver code)</div>
-                    <div className="grid gap-3 md:grid-cols-3">
-                      <input type="text" placeholder="Function Name (e.g. twoSum)" value={qFnName} onChange={(e) => setQFnName(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950" />
-                      <select value={qFnReturnType} onChange={(e) => setQFnReturnType(e.target.value as typeof qFnReturnType)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950">
-                        {['int', 'double', 'bool', 'string', 'int[]', 'string[]', 'int[][]', 'void'].map((t) => <option key={t} value={t}>Return: {t}</option>)}
-                      </select>
-                      <button type="button" onClick={() => setQFnParams((p) => [...p, { name: `arg${p.length + 1}`, type: 'int' }])} className="rounded-xl border border-indigo-300 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:text-indigo-300">+ Add Parameter</button>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {qFnParams.map((param, idx) => (
-                        <div key={idx} className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5 text-xs dark:border-slate-700 dark:bg-slate-950">
-                          <input type="text" value={param.name} onChange={(e) => setQFnParams((p) => p.map((x, i) => i === idx ? { ...x, name: e.target.value } : x))} className="w-24 rounded border border-slate-200 px-2 py-0.5 dark:border-slate-700 dark:bg-slate-900" />
-                          <select value={param.type} onChange={(e) => setQFnParams((p) => p.map((x, i) => i === idx ? { ...x, type: e.target.value as typeof param.type } : x))} className="rounded border border-slate-200 px-1.5 py-0.5 dark:border-slate-700 dark:bg-slate-900">
-                            {['int', 'double', 'bool', 'string', 'int[]', 'string[]', 'int[][]'].map((t) => <option key={t} value={t}>{t}</option>)}
-                          </select>
-                          {qFnParams.length > 1 && (
-                            <button type="button" onClick={() => setQFnParams((p) => p.filter((_, i) => i !== idx))} className="px-1 text-red-500">×</button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-500">Problem Details</span>
-                  <button type="button" disabled={busy} onClick={handleAiAssist} className="inline-flex items-center gap-1.5 rounded-lg border border-purple-300 bg-purple-50 px-3 py-1 text-xs font-semibold text-purple-700 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950/40 dark:text-purple-300">
-                    <Sparkles className="h-3.5 w-3.5" /> AI Assist (Topics, Difficulty &amp; Review)
-                  </button>
-                </div>
-                {aiNotes.length > 0 && (
-                  <div className="rounded-xl border border-purple-200 bg-purple-50/40 p-3 text-xs text-purple-800 dark:border-purple-900 dark:bg-purple-950/30 dark:text-purple-200">
-                    <div className="font-semibold">AI Quality Review:</div>
-                    <ul className="mt-1 list-disc pl-4">{aiNotes.map((n, i) => <li key={i}>{n}</li>)}</ul>
-                  </div>
-                )}
-
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="Problem Statement *"
-                  value={qStatement}
-                  onChange={(e) => setQStatement(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-                />
-
-                <div className="grid gap-3 md:grid-cols-3">
-                  <textarea rows={2} placeholder="Input Format" value={qInputFormat} onChange={(e) => setQInputFormat(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950" />
-                  <textarea rows={2} placeholder="Output Format" value={qOutputFormat} onChange={(e) => setQOutputFormat(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950" />
-                  <textarea rows={2} placeholder="Constraints" value={qConstraints} onChange={(e) => setQConstraints(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950" />
-                </div>
-
-                <textarea rows={2} placeholder="Sample Explanation (optional)" value={qExplanation} onChange={(e) => setQExplanation(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950" />
-
-                <div className="grid gap-3 md:grid-cols-4">
-                  <select value={qCompany} onChange={(e) => setQCompany(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">
-                    <option value="">Company Tag (optional)</option>
-                    {COMPANY_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <input type="text" placeholder="Source / Reference URL" value={qSourceRef} onChange={(e) => setQSourceRef(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950" />
-                  <input type="text" placeholder="Topics (comma-separated: arrays, dp)" value={qTopics} onChange={(e) => setQTopics(e.target.value)} className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950" />
-                  <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-800">
-                    <input type="checkbox" checked={qSourceVerified} onChange={(e) => setQSourceVerified(e.target.checked)} />
-                    <span>Verified Company Source</span>
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-4 text-xs">
-                  <span className="font-semibold">Languages:</span>
-                  {LANGUAGE_OPTIONS.map((lang) => (
-                    <label key={lang} className="flex items-center gap-1.5 uppercase">
-                      <input
-                        type="checkbox"
-                        checked={qLanguages.includes(lang)}
-                        onChange={(e) =>
-                          setQLanguages((prev) =>
-                            e.target.checked ? [...prev, lang] : prev.filter((item) => item !== lang),
-                          )
-                        }
-                      />
-                      {lang}
-                    </label>
-                  ))}
-                  <div className="ml-auto flex items-center gap-2">
-                    <span>Time (ms):</span>
-                    <input type="number" min={500} value={qTimeLimitMs} onChange={(e) => setQTimeLimitMs(Number(e.target.value))} className="w-20 rounded-lg border border-slate-300 px-2 py-1 dark:border-slate-700 dark:bg-slate-950" />
-                    <span>Mem (KB):</span>
-                    <input type="number" min={16384} value={qMemoryLimitKb} onChange={(e) => setQMemoryLimitKb(Number(e.target.value))} className="w-24 rounded-lg border border-slate-300 px-2 py-1 dark:border-slate-700 dark:bg-slate-950" />
-                  </div>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span>Visible Sample Test Cases</span>
-                      <button type="button" onClick={() => setVisibleCases((p) => [...p, { inputData: '', expectedOutput: '' }])} className="text-blue-600 hover:underline">+ Add Case</button>
-                    </div>
-                    {visibleCases.map((tc, i) => (
-                      <div key={i} className="grid grid-cols-2 gap-2">
-                        <input type="text" placeholder="Input" value={tc.inputData} onChange={(e) => setVisibleCases((p) => p.map((c, idx) => idx === i ? { ...c, inputData: e.target.value } : c))} className="rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950" />
-                        <input type="text" placeholder="Expected Output" value={tc.expectedOutput} onChange={(e) => setVisibleCases((p) => p.map((c, idx) => idx === i ? { ...c, expectedOutput: e.target.value } : c))} className="rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950" />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span>Hidden Test Cases (Server-Only)</span>
-                      <button type="button" onClick={() => setHiddenCases((p) => [...p, { inputData: '', expectedOutput: '' }])} className="text-blue-600 hover:underline">+ Add Case</button>
-                    </div>
-                    {hiddenCases.map((tc, i) => (
-                      <div key={i} className="grid grid-cols-2 gap-2">
-                        <input type="text" placeholder="Hidden Input" value={tc.inputData} onChange={(e) => setHiddenCases((p) => p.map((c, idx) => idx === i ? { ...c, inputData: e.target.value } : c))} className="rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950" />
-                        <input type="text" placeholder="Hidden Output" value={tc.expectedOutput} onChange={(e) => setHiddenCases((p) => p.map((c, idx) => idx === i ? { ...c, expectedOutput: e.target.value } : c))} className="rounded-lg border border-slate-300 px-2 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-950" />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <button type="submit" disabled={busy} className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
-                  {busy ? 'Saving...' : 'Save Question'}
-                </button>
-              </form>
-            </section>
+            <TrainerQuestionEditor
+              organizationId={organizationId}
+              onCreated={async () => {
+                setShowAddQuestion(false);
+                await refreshQuestions();
+              }}
+              onStatus={setStatusMsg}
+            />
           )}
 
           <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">

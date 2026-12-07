@@ -39,6 +39,15 @@ export interface ParsedImportQuestion {
   memoryLimitKb: number;
   visibleTestCases: Array<{ inputData: string; expectedOutput: string; explanation?: string }>;
   hiddenTestCases: Array<{ inputData: string; expectedOutput: string }>;
+  examples?: Array<{ inputText: string; outputText: string; explanation?: string }>;
+  hints?: Array<{ contentMarkdown: string; isEnabled?: boolean }>;
+  editorial?: {
+    approachMarkdown?: string;
+    pseudocode?: string;
+    timeComplexity?: string;
+    spaceComplexity?: string;
+  };
+  images?: Array<{ fileName: string; mimeType: string; base64: string }>;
 }
 
 export interface ImportValidationError {
@@ -219,6 +228,13 @@ export class QuestionsImportService {
         memoryLimitKb: Number(raw.memoryLimitKb) > 0 ? Number(raw.memoryLimitKb) : 262144,
         visibleTestCases,
         hiddenTestCases,
+        examples: Array.isArray(raw.examples) ? (raw.examples as ParsedImportQuestion['examples']) : undefined,
+        hints: Array.isArray(raw.hints) ? (raw.hints as ParsedImportQuestion['hints']) : undefined,
+        editorial:
+          raw.editorial && typeof raw.editorial === 'object'
+            ? (raw.editorial as ParsedImportQuestion['editorial'])
+            : undefined,
+        images: Array.isArray(raw.images) ? (raw.images as ParsedImportQuestion['images']) : undefined,
       },
     };
   }
@@ -303,11 +319,39 @@ export class QuestionsImportService {
         return { format: 'zip', rows };
       }
 
-      // Folder-based ZIP: <folder>/question.json
+      // Folder-based ZIP: <folder>/question.json + optional <folder>/images/*
       const rows: Record<string, unknown>[] = [];
       for (const entry of entries) {
         if (!entry.dir && entry.name.endsWith('/question.json')) {
+          const folderPrefix = entry.name.slice(0, entry.name.length - 'question.json'.length);
           const qObj = JSON.parse(await entry.async('string')) as Record<string, unknown>;
+          const images: Array<{ fileName: string; mimeType: string; base64: string }> = [];
+          for (const imgEntry of entries) {
+            if (
+              !imgEntry.dir &&
+              imgEntry.name.startsWith(`${folderPrefix}images/`) &&
+              /\.(png|jpg|jpeg|webp|svg)$/i.test(imgEntry.name)
+            ) {
+              const buf = await imgEntry.async('nodebuffer');
+              if (buf.byteLength <= 5 * 1024 * 1024) {
+                const extLower = path.extname(imgEntry.name).toLowerCase();
+                const mimeType =
+                  extLower === '.svg'
+                    ? 'image/svg+xml'
+                    : extLower === '.webp'
+                      ? 'image/webp'
+                      : extLower === '.png'
+                        ? 'image/png'
+                        : 'image/jpeg';
+                images.push({
+                  fileName: path.basename(imgEntry.name),
+                  mimeType,
+                  base64: buf.toString('base64'),
+                });
+              }
+            }
+          }
+          if (images.length > 0) qObj.images = images;
           rows.push(qObj);
         }
       }
@@ -481,6 +525,71 @@ export class QuestionsImportService {
             ? admin.from('question_execution_configs').upsert(execConfigUpserts)
             : Promise.resolve(),
           testCaseInserts.length > 0 ? admin.from('test_cases').insert(testCaseInserts) : Promise.resolve(),
+        ]);
+
+        // Persist optional examples, hints, editorials, and ZIP images
+        const exampleInserts: Array<Database['public']['Tables']['question_examples']['Insert']> = [];
+        const hintInserts: Array<Database['public']['Tables']['question_hints']['Insert']> = [];
+        const editorialUpserts: Array<Database['public']['Tables']['question_editorials']['Insert']> = [];
+
+        for (let i = 0; i < createdQuestions.length; i++) {
+          const created = createdQuestions[i];
+          const q = validList[i];
+          if (!created || !q) continue;
+
+          (q.examples ?? []).forEach((ex, idx) => {
+            exampleInserts.push({
+              question_id: created.id,
+              example_number: idx + 1,
+              input_text: ex.inputText ?? '',
+              output_text: ex.outputText ?? '',
+              explanation: ex.explanation ?? null,
+              display_order: idx,
+            });
+          });
+          (q.hints ?? []).forEach((h, idx) => {
+            hintInserts.push({
+              question_id: created.id,
+              hint_number: idx + 1,
+              content_markdown: h.contentMarkdown,
+              is_enabled: h.isEnabled ?? true,
+            });
+          });
+          if (q.editorial?.approachMarkdown) {
+            editorialUpserts.push({
+              question_id: created.id,
+              approach_markdown: q.editorial.approachMarkdown,
+              pseudocode: q.editorial.pseudocode ?? null,
+              time_complexity: q.editorial.timeComplexity ?? null,
+              space_complexity: q.editorial.spaceComplexity ?? null,
+              is_visible_to_students: false,
+            });
+          }
+          for (const img of q.images ?? []) {
+            const storagePath = `${orgId}/${created.id}/${Date.now()}-${img.fileName}`;
+            const { error: upErr } = await admin.storage
+              .from('question-media')
+              .upload(storagePath, Buffer.from(img.base64, 'base64'), {
+                contentType: img.mimeType,
+                upsert: true,
+              });
+            if (!upErr) {
+              await admin.from('question_media').insert({
+                question_id: created.id,
+                organization_id: orgId,
+                storage_path: storagePath,
+                media_type: img.mimeType,
+                alt_text: img.fileName,
+                created_by: user.id,
+              });
+            }
+          }
+        }
+
+        await Promise.all([
+          exampleInserts.length > 0 ? admin.from('question_examples').insert(exampleInserts) : Promise.resolve(),
+          hintInserts.length > 0 ? admin.from('question_hints').insert(hintInserts) : Promise.resolve(),
+          editorialUpserts.length > 0 ? admin.from('question_editorials').upsert(editorialUpserts) : Promise.resolve(),
         ]);
 
         successCount = createdQuestions.length;
