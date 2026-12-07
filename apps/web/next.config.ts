@@ -13,7 +13,11 @@ const nextConfig: NextConfig = {
     'qrcode',
   ],
   outputFileTracingIncludes: {
-    '/api/v1/**': ['../api/dist/**/*'],
+    '/api/v1/**': [
+      '../api/dist/**/*',
+      '../../node_modules/pdfkit/**/*',
+      '../../node_modules/fontkit/**/*',
+    ],
   },
 };
 

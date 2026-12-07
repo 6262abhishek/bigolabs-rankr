@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import JSZip from 'jszip';
-import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -90,6 +89,11 @@ export class CertificatesService {
     const verifyUrl = `${this.webUrl}/verify/${cert.certificate_code}`;
     const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 120, margin: 1 });
     const qrBuffer = Buffer.from(qrDataUrl.split(',')[1], 'base64');
+
+    const pdfkitMod = (await (Function('return import("pdfkit")')() as Promise<{
+      default: typeof import('pdfkit');
+    }>));
+    const PDFDocument = pdfkitMod.default;
 
     const buffer = await new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 48 });

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
-import PDFDocument from 'pdfkit';
+import type PDFKit from 'pdfkit';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { SupabaseService } from '../supabase/supabase.service';
 
@@ -39,6 +39,10 @@ export class ReportsService {
   }
 
   private async renderPdfBuffer(build: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
+    const pdfkitMod = (await (Function('return import("pdfkit")')() as Promise<{
+      default: typeof import('pdfkit');
+    }>));
+    const PDFDocument = pdfkitMod.default;
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true });
       const chunks: Buffer[] = [];
