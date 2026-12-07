@@ -18,8 +18,12 @@ export class Judge0Service {
   private readonly apiToken: string;
 
   constructor(private readonly config: ConfigService) {
-    this.baseUrl = (this.config.get<string>('JUDGE0_API_URL') ?? 'http://localhost:2358').replace(/\/$/, '');
-    this.apiToken = this.config.get<string>('JUDGE0_API_TOKEN') ?? '';
+    const rawUrl = (this.config.get<string>('JUDGE0_API_URL') ?? '').trim();
+    const isLocalOnCloud =
+      Boolean(process.env.VERCEL) &&
+      (!rawUrl || rawUrl.includes('localhost') || rawUrl.includes('127.0.0.1'));
+    this.baseUrl = (isLocalOnCloud ? 'https://ce.judge0.com' : rawUrl || 'https://ce.judge0.com').replace(/\/$/, '');
+    this.apiToken = (this.config.get<string>('JUDGE0_API_TOKEN') ?? '').trim();
   }
 
   async executeInSandbox(params: {
