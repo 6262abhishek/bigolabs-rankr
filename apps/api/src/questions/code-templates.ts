@@ -194,8 +194,16 @@ export function generateDriverCode(sig: FunctionSignature): Record<SupportedLang
     .join('\n');
   const jsCallArgs = sig.parameters.map((_, i) => `p${i}`).join(', ');
 
-  const cppStructs = `${sig.parameters.some((p) => p.type === 'ListNode') || sig.returnType === 'ListNode' ? 'struct ListNode { int val; ListNode *next; ListNode(int x) : val(x), next(nullptr) {} };\n' : ''}${sig.parameters.some((p) => p.type === 'TreeNode') || sig.returnType === 'TreeNode' ? 'struct TreeNode { int val; TreeNode *left; TreeNode *right; TreeNode(int x) : val(x), left(nullptr), right(nullptr) {} };\n' : ''}`;
-  const javaStructs = `${sig.parameters.some((p) => p.type === 'ListNode') || sig.returnType === 'ListNode' ? 'class ListNode { int val; ListNode next; ListNode(int x) { val = x; } }\n' : ''}${sig.parameters.some((p) => p.type === 'TreeNode') || sig.returnType === 'TreeNode' ? 'class TreeNode { int val; TreeNode left; TreeNode right; TreeNode(int x) { val = x; } }\n' : ''}`;
+  const usesDs =
+    sig.parameters.some((p) => p.type === 'ListNode' || p.type === 'TreeNode') ||
+    sig.returnType === 'ListNode' ||
+    sig.returnType === 'TreeNode';
+  const cppStructs = usesDs
+    ? 'struct ListNode { int val; ListNode *next; ListNode(int x) : val(x), next(nullptr) {} };\nstruct TreeNode { int val; TreeNode *left; TreeNode *right; TreeNode(int x) : val(x), left(nullptr), right(nullptr) {} };\n'
+    : '';
+  const javaStructs = usesDs
+    ? 'class ListNode { int val; ListNode next; ListNode(int x) { val = x; } }\nclass TreeNode { int val; TreeNode left; TreeNode right; TreeNode(int x) { val = x; } }\n'
+    : '';
 
   return {
     python: `import sys, json\n\nclass ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n# {{CANDIDATE_CODE}}\n\ndef _parse_val(s, cast=None):\n    s = s.strip()\n    try:\n        return json.loads(s)\n    except Exception:\n        return cast(s) if cast else s\n\ndef _build_list(arr):\n    dummy = ListNode(0); cur = dummy\n    for v in (arr or []): cur.next = ListNode(v); cur = cur.next\n    return dummy.next\n\ndef _ser_list(head):\n    out = []\n    while head: out.append(head.val); head = head.next\n    return out\n\nif __name__ == "__main__":\n    lines = [l for l in sys.stdin.read().splitlines() if l.strip() != ""]\n${pyReads}\n${sig.parameters.map((p, i) => p.type === 'ListNode' ? `    p${i} = _build_list(p${i})` : '').filter(Boolean).join('\n')}\n    res = Solution().${sig.functionName}(${pyCallArgs})\n    if isinstance(res, ListNode): res = _ser_list(res)\n    if res is not None:\n        print(json.dumps(res, separators=(',', ':')) if isinstance(res, (list, bool)) else res)\n`,
