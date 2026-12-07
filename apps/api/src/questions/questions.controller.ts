@@ -51,6 +51,8 @@ class TestCaseDto {
   @IsString() inputData!: string;
   @IsString() expectedOutput!: string;
   @IsOptional() @IsString() explanation?: string;
+  @IsOptional() @IsNumber() weight?: number;
+  @IsOptional() @IsString() groupName?: string;
 }
 
 class CreateQuestionDto {
