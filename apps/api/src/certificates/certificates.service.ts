@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import JSZip from 'jszip';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import QRCode from 'qrcode';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -90,86 +91,65 @@ export class CertificatesService {
     const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 120, margin: 1 });
     const qrBuffer = Buffer.from(qrDataUrl.split(',')[1], 'base64');
 
-    const pdfkitMod = (await (Function('return import("pdfkit")')() as Promise<{
-      default: typeof import('pdfkit');
-    }>));
-    const PDFDocument = pdfkitMod.default;
+    const pdfDoc = await PDFDocument.create();
+    const width = 841.89;
+    const height = 595.28;
+    const page = pdfDoc.addPage([width, height]);
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-    const buffer = await new Promise<Buffer>((resolve, reject) => {
-      const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 48 });
-      const chunks: Buffer[] = [];
-      doc.on('data', (c: Buffer) => chunks.push(c));
-      doc.on('end', () => resolve(Buffer.concat(chunks)));
-      doc.on('error', reject);
+    const safe = (t: string) => t.replace(/[^\x20-\x7E]/g, ' ');
+    const drawCentered = (text: string, y: number, size: number, isBold: boolean, color = rgb(0.06, 0.09, 0.16)) => {
+      const f = isBold ? bold : font;
+      const s = safe(text);
+      const tw = f.widthOfTextAtSize(s, size);
+      page.drawText(s, { x: Math.max(48, (width - tw) / 2), y, size, font: f, color });
+    };
 
-      // Outer border
-      doc.rect(24, 24, doc.page.width - 48, doc.page.height - 48).lineWidth(3).stroke('#1d4ed8');
-      doc.rect(32, 32, doc.page.width - 64, doc.page.height - 64).lineWidth(1).stroke('#93c5fd');
+    page.drawRectangle({ x: 24, y: 24, width: width - 48, height: height - 48, borderColor: rgb(0.11, 0.31, 0.85), borderWidth: 3 });
+    page.drawRectangle({ x: 32, y: 32, width: width - 64, height: height - 64, borderColor: rgb(0.58, 0.77, 0.99), borderWidth: 1 });
 
-      doc.fontSize(13).fillColor('#1d4ed8').text('BIG-O LABS  •  BIGOLABS RANKR', { align: 'center' });
-      doc.moveDown(0.5);
-      doc.fontSize(28).fillColor('#0f172a').text('CERTIFICATE OF ACHIEVEMENT', { align: 'center' });
-      doc.moveDown(0.4);
-      doc
-        .fontSize(12)
-        .fillColor('#475569')
-        .text('This is to certify that', { align: 'center' });
-      doc.moveDown(0.4);
-      doc.fontSize(24).fillColor('#1e3a8a').text(prof?.full_name || 'Candidate', { align: 'center' });
-      if (stuProfile?.roll_number) {
-        doc
-          .fontSize(11)
-          .fillColor('#475569')
-          .text(`Roll Number: ${stuProfile.roll_number}`, { align: 'center' });
-      }
-      doc.moveDown(0.6);
-      doc
-        .fontSize(12)
-        .fillColor('#334155')
-        .text(
-          `has successfully completed the examination "${exam?.title ?? 'Coding Assessment'}"`,
-          { align: 'center' },
-        );
-      doc
-        .fontSize(11)
-        .fillColor('#475569')
-        .text(
-          `Organization: ${org?.name ?? '—'}${exam?.course_degree || stuProfile?.course_degree ? `   |   Program: ${exam?.course_degree ?? stuProfile?.course_degree}` : ''}`,
-          { align: 'center' },
-        );
-      doc.moveDown(0.7);
-      doc
-        .fontSize(13)
-        .fillColor('#0f172a')
-        .text(
-          `Marks: ${res?.total_score ?? 0} / ${res?.max_score ?? 0}   (${res?.percentage ?? 0}%)   |   Grade: ${cert.grade ?? 'Pass'}`,
-          { align: 'center' },
-        );
+    drawCentered('BIG-O LABS  |  BIGOLABS RANKR', height - 78, 13, true, rgb(0.11, 0.31, 0.85));
+    drawCentered('CERTIFICATE OF ACHIEVEMENT', height - 122, 28, true, rgb(0.06, 0.09, 0.16));
+    drawCentered('This is to certify that', height - 160, 12, false, rgb(0.28, 0.33, 0.41));
+    drawCentered(prof?.full_name || 'Candidate', height - 202, 24, true, rgb(0.12, 0.23, 0.54));
+    if (stuProfile?.roll_number) {
+      drawCentered(`Roll Number: ${stuProfile.roll_number}`, height - 226, 11, false, rgb(0.28, 0.33, 0.41));
+    }
+    drawCentered(
+      `has successfully completed the examination "${exam?.title ?? 'Coding Assessment'}"`,
+      height - 266,
+      12,
+      false,
+      rgb(0.2, 0.25, 0.33),
+    );
+    drawCentered(
+      `Organization: ${org?.name ?? '-'}${exam?.course_degree || stuProfile?.course_degree ? `   |   Program: ${exam?.course_degree ?? stuProfile?.course_degree}` : ''}`,
+      height - 290,
+      11,
+      false,
+      rgb(0.28, 0.33, 0.41),
+    );
+    drawCentered(
+      `Marks: ${res?.total_score ?? 0} / ${res?.max_score ?? 0}   (${res?.percentage ?? 0}%)   |   Grade: ${cert.grade ?? 'Pass'}`,
+      height - 328,
+      13,
+      true,
+      rgb(0.06, 0.09, 0.16),
+    );
+    if (cert.status === 'revoked') {
+      drawCentered('STATUS: REVOKED', height - 362, 16, true, rgb(0.86, 0.15, 0.15));
+    }
 
-      if (cert.status === 'revoked') {
-        doc.moveDown(0.5);
-        doc.fontSize(16).fillColor('#dc2626').text('STATUS: REVOKED', { align: 'center' });
-      }
+    const qrImage = await pdfDoc.embedPng(qrBuffer);
+    page.drawImage(qrImage, { x: 60, y: 82, width: 85, height: 85 });
+    page.drawText(safe(`Certificate ID: ${cert.certificate_code}`), { x: 60, y: 66, size: 8.5, font, color: rgb(0.28, 0.33, 0.41) });
+    page.drawText(safe(`Issued: ${new Date(cert.issued_at).toLocaleDateString()}`), { x: 60, y: 54, size: 8.5, font, color: rgb(0.28, 0.33, 0.41) });
 
-      const footerY = doc.page.height - 140;
-      doc.image(qrBuffer, 60, footerY - 10, { width: 85 });
-      doc.fontSize(8.5).fillColor('#475569').text(`Certificate ID: ${cert.certificate_code}`, 60, footerY + 80);
-      doc.text(`Issued: ${new Date(cert.issued_at).toLocaleDateString()}`, 60, footerY + 92);
+    page.drawText('Authorized Signatory', { x: width - 205, y: 82, size: 10, font: bold, color: rgb(0.06, 0.09, 0.16) });
+    page.drawText('BIG-O Labs Academic Board', { x: width - 220, y: 66, size: 9, font, color: rgb(0.28, 0.33, 0.41) });
 
-      doc
-        .fontSize(10)
-        .fillColor('#0f172a')
-        .text('Authorized Signatory', doc.page.width - 240, footerY + 55, { width: 180, align: 'center' });
-      doc
-        .fontSize(9)
-        .fillColor('#475569')
-        .text('BIG-O Labs Academic Board', doc.page.width - 240, footerY + 70, {
-          width: 180,
-          align: 'center',
-        });
-
-      doc.end();
-    });
+    const buffer = Buffer.from(await pdfDoc.save());
 
     return { buffer, fileName: `${cert.certificate_code}.pdf` };
   }

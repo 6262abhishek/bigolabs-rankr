@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
-import type PDFKit from 'pdfkit';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { AuthenticatedUser } from '../auth/current-user.decorator';
 import { SupabaseService } from '../supabase/supabase.service';
 
@@ -38,33 +38,51 @@ export class ReportsService {
     return staff.organizationId;
   }
 
-  private async renderPdfBuffer(build: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
-    const pdfkitMod = (await (Function('return import("pdfkit")')() as Promise<{
-      default: typeof import('pdfkit');
-    }>));
-    const PDFDocument = pdfkitMod.default;
-    return new Promise((resolve, reject) => {
-      const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true });
-      const chunks: Buffer[] = [];
-      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-      doc.on('end', () => resolve(Buffer.concat(chunks)));
-      doc.on('error', reject);
-      build(doc);
-      const range = doc.bufferedPageRange();
-      for (let i = range.start; i < range.start + range.count; i++) {
-        doc.switchToPage(i);
-        doc
-          .fontSize(8)
-          .fillColor('#64748b')
-          .text(
-            `BIG-O Labs • BIGOLABS RANKR   |   Page ${i + 1} of ${range.count}`,
-            40,
-            doc.page.height - 30,
-            { align: 'center', width: doc.page.width - 80 },
-          );
+  private async renderPdfBuffer(
+    lines: Array<{ text: string; size?: number; bold?: boolean; color?: [number, number, number]; gap?: number }>,
+  ): Promise<Buffer> {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
+
+    const pageWidth = 595.28;
+    const pageHeight = 841.89;
+    const margin = 40;
+    let page = doc.addPage([pageWidth, pageHeight]);
+    let y = pageHeight - margin;
+
+    for (const item of lines) {
+      const size = item.size ?? 9.5;
+      const lineStep = size + (item.gap ?? 5);
+      if (y - lineStep < 50) {
+        page = doc.addPage([pageWidth, pageHeight]);
+        y = pageHeight - margin;
       }
-      doc.end();
+      const [r, g, b] = item.color ?? [0.06, 0.09, 0.16];
+      const safeText = item.text.replace(/[^\x20-\x7E]/g, ' ');
+      page.drawText(safeText.slice(0, 110), {
+        x: margin,
+        y,
+        size,
+        font: item.bold ? boldFont : font,
+        color: rgb(r, g, b),
+      });
+      y -= lineStep;
+    }
+
+    const pages = doc.getPages();
+    pages.forEach((p, idx) => {
+      p.drawText(`BIG-O Labs | BIGOLABS RANKR | Page ${idx + 1} of ${pages.length}`, {
+        x: margin,
+        y: 22,
+        size: 8,
+        font,
+        color: rgb(0.39, 0.45, 0.55),
+      });
     });
+
+    const bytes = await doc.save();
+    return Buffer.from(bytes);
   }
 
   async exportStudents(
@@ -202,29 +220,27 @@ export class ReportsService {
       };
     }
 
-    const buffer = await this.renderPdfBuffer((doc) => {
-      doc.fontSize(16).fillColor('#1d4ed8').text('BIG-O Labs — Student Directory Report');
-      doc
-        .fontSize(10)
-        .fillColor('#334155')
-        .text(`Organization: ${org?.name ?? '—'}   |   Generated: ${new Date().toLocaleString()}`);
-      doc.text(`Total Students Exported: ${rows.length}`);
-      doc.moveDown();
-
-      rows.forEach((r, idx) => {
-        doc
-          .fontSize(9.5)
-          .fillColor('#0f172a')
-          .text(`${idx + 1}. ${r.fullName || '—'} (${r.email}) — [${r.status}]`);
-        doc
-          .fontSize(8.5)
-          .fillColor('#475569')
-          .text(
-            `   Roll: ${r.rollNumber || '—'} | Reg: ${r.registrationNumber || '—'} | Course: ${r.courseDegree || '—'} ${r.branch || ''} | Sem: ${r.semesterYear || '—'} | Batch: ${r.batchNames || '—'}`,
-          );
-        doc.moveDown(0.35);
+    const pdfLines: Array<{ text: string; size?: number; bold?: boolean; color?: [number, number, number]; gap?: number }> = [
+      { text: 'BIG-O Labs - Student Directory Report', size: 16, bold: true, color: [0.11, 0.31, 0.85], gap: 8 },
+      { text: `Organization: ${org?.name ?? '-'} | Generated: ${new Date().toLocaleString()}`, size: 10, color: [0.2, 0.25, 0.33] },
+      { text: `Total Students Exported: ${rows.length}`, size: 10, color: [0.2, 0.25, 0.33], gap: 12 },
+    ];
+    rows.forEach((r, idx) => {
+      pdfLines.push({
+        text: `${idx + 1}. ${r.fullName || '-'} (${r.email}) - [${r.status}]`,
+        size: 9.5,
+        bold: true,
+        gap: 3,
+      });
+      pdfLines.push({
+        text: `   Roll: ${r.rollNumber || '-'} | Reg: ${r.registrationNumber || '-'} | Course: ${r.courseDegree || '-'} ${r.branch || ''} | Sem: ${r.semesterYear || '-'} | Batch: ${r.batchNames || '-'}`,
+        size: 8.5,
+        color: [0.28, 0.33, 0.41],
+        gap: 7,
       });
     });
+
+    const buffer = await this.renderPdfBuffer(pdfLines);
 
     return {
       buffer,
@@ -400,36 +416,29 @@ export class ReportsService {
       };
     }
 
-    const buffer = await this.renderPdfBuffer((doc) => {
-      doc.fontSize(16).fillColor('#1d4ed8').text('BIG-O Labs — Official Examination Report');
-      doc
-        .fontSize(10)
-        .fillColor('#334155')
-        .text(`Examination: ${exam.title}`)
-        .text(`Organization: ${org?.name ?? '—'}   |   Batch: ${batchName}`)
-        .text(`Generated: ${new Date().toLocaleString()}   |   Status: ${exam.results_published ? 'Published' : 'Unpublished'}`);
-      doc.moveDown(0.5);
-      doc
-        .fontSize(9.5)
-        .fillColor('#0f172a')
-        .text(
-          `Total Candidates: ${totalCandidates}   |   Appeared: ${appearedCount}   |   Absent: ${absentCount}   |   Max Marks: ${exam.total_marks}`,
-        );
-      doc.moveDown();
-
-      candidateRows.forEach((c, idx) => {
-        doc
-          .fontSize(9)
-          .fillColor('#0f172a')
-          .text(
-            `${idx + 1}. ${c.fullName || '—'} (${c.email}) — ${c.obtainedMarks}/${c.totalMarks} (${c.percentage}%) | Grade: ${c.grade} | ${c.passFail}`,
-          );
-        doc
-          .fontSize(8)
-          .fillColor('#64748b')
-          .text(`   Submitted: ${c.submittedAt}`);
+    const examPdfLines: Array<{ text: string; size?: number; bold?: boolean; color?: [number, number, number]; gap?: number }> = [
+      { text: 'BIG-O Labs - Official Examination Report', size: 16, bold: true, color: [0.11, 0.31, 0.85], gap: 8 },
+      { text: `Examination: ${exam.title}`, size: 10.5, bold: true },
+      { text: `Organization: ${org?.name ?? '-'} | Batch: ${batchName}`, size: 9.5, color: [0.2, 0.25, 0.33] },
+      { text: `Generated: ${new Date().toLocaleString()} | Status: ${exam.results_published ? 'Published' : 'Unpublished'}`, size: 9.5, color: [0.2, 0.25, 0.33] },
+      { text: `Total Candidates: ${totalCandidates} | Appeared: ${appearedCount} | Absent: ${absentCount} | Max Marks: ${exam.total_marks}`, size: 9.5, bold: true, gap: 12 },
+    ];
+    candidateRows.forEach((c, idx) => {
+      examPdfLines.push({
+        text: `${idx + 1}. ${c.fullName || '-'} (${c.email}) - ${c.obtainedMarks}/${c.totalMarks} (${c.percentage}%) | Grade: ${c.grade} | ${c.passFail}`,
+        size: 9,
+        bold: true,
+        gap: 3,
+      });
+      examPdfLines.push({
+        text: `   Submitted: ${c.submittedAt}`,
+        size: 8,
+        color: [0.39, 0.45, 0.55],
+        gap: 6,
       });
     });
+
+    const buffer = await this.renderPdfBuffer(examPdfLines);
 
     return {
       buffer,

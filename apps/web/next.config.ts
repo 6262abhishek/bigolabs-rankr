@@ -8,16 +8,12 @@ const nextConfig: NextConfig = {
     '@nestjs/common',
     '@nestjs/platform-express',
     'exceljs',
-    'pdfkit',
+    'pdf-lib',
     'jszip',
     'qrcode',
   ],
   outputFileTracingIncludes: {
-    '/api/v1/**': [
-      '../api/dist/**/*',
-      '../../node_modules/pdfkit/**/*',
-      '../../node_modules/fontkit/**/*',
-    ],
+    '/api/v1/**': ['../api/dist/**/*'],
   },
 };
 
